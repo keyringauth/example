@@ -260,13 +260,7 @@ And the dashboard has `demoSettings`:
                 "isDefault": false
             }
         ],
-        "enrollable": [
-            "passkey",
-            "security-key",
-            "totp",
-            "email-code",
-            "recovery"
-        ],
+        "enrollable": ["passkey", "security-key", "totp", "recovery"],
         "devices": [
             {
                 "id": "...",
@@ -312,7 +306,13 @@ And the dashboard has `demoSettings`:
 }
 ```
 
-Each authenticator is what its factor's `present()` gives, plus `isDefault`: passkeys and security keys add their own keys, and recovery codes add `remaining` and `replace`. `sessions[].id` is the handle for `DELETE /user/sessions/{id}`, never the session's own ID. `activity[].meta` only has `factors`, `name`, `count`, `remaining`, `reason`, `reasons` and `resource`, when the entry has them. `assurance` is `AAL1`, `AAL2` or `AAL3`. Keyring has `GET /user/devices` and `GET /user/sessions` too, for refreshing those lists after a change without reloading the page, but no route lists sign-in methods or activity: reload the page for those.
+Each authenticator is what its factor's `present()` gives, plus `isDefault`: passkeys and security keys add their own keys, and recovery codes add `remaining` and `replace`. `sessions[].id` is the handle for `DELETE /user/sessions/{id}`, never the session's own ID. `activity[].meta` only has `factors`, `name`, `count`, `remaining`, `reason`, `reasons` and `resource`, when the entry has them. `enrollable` lists the factors the user can add. `assurance` is `AAL1`, `AAL2` or `AAL3`. Keyring has `GET /user/devices` and `GET /user/sessions` too, for refreshing those lists after a change without reloading the page, but no route lists sign-in methods or activity: reload the page for those.
+
+<!-- @monorepo-only:start -->
+
+In this repository `enrollable` has `email-code` too, which the demo registers.
+
+<!-- @monorepo-only:end -->
 
 **`GET /settings/appearance`**, page `settings/appearance`. Signed in and verified. No props: the theme is kept in the browser, so the frontend's appearance page only needs this to check the user may see it.
 

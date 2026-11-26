@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import { cn } from "@/lib/utils"
+import { cn } from "../../lib/utils"
 
 /*
  * entity/ui's metric card: a tinted outer card that holds its title and

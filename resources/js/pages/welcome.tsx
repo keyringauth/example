@@ -12,8 +12,8 @@ import {
 } from 'lucide-react';
 import AppLogoMark from '@/components/app-logo-mark';
 import RowIcon from '@/components/keyring/row-icon';
-import { Button } from '@/components/ui/button';
-import { InsetCard, InsetCardBody } from '@/components/ui/inset-card';
+import { Button } from '@keyringjs/ui-react/button';
+import { InsetCard, InsetCardBody } from '@keyringjs/ui-react/inset-card';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { dashboard, login, register } from '@/routes';
 

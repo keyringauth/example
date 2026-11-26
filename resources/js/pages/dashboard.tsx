@@ -1,10 +1,10 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { ArrowRight, TriangleAlert } from 'lucide-react';
 import { ago } from '@/components/keyring/sign-in-methods';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Alert, AlertDescription, AlertTitle } from '@keyringjs/ui-react/alert';
 import StatusMessage from '@/components/status-message';
-import { Badge } from '@/components/ui/badge';
-import { InsetCard, InsetCardBody } from '@/components/ui/inset-card';
+import { Badge } from '@keyringjs/ui-react/badge';
+import { InsetCard, InsetCardBody } from '@keyringjs/ui-react/inset-card';
 import { dashboard } from '@/routes';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';

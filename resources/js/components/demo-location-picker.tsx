@@ -1,6 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
 import { MapPin } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn } from '@keyringjs/ui-react/utils';
 import { demoLocation } from '@/routes';
 
 export type DemoLocation = {

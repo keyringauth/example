@@ -1,5 +1,5 @@
 import AppLogoIcon from '@/components/app-logo-icon';
-import { cn } from '@/lib/utils';
+import { cn } from '@keyringjs/ui-react/utils';
 
 /**
  * The key on a small dark tile with a fine highlight along its top edge,

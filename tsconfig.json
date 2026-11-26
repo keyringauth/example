@@ -113,10 +113,12 @@
         "jsx": "react-jsx"
     },
     "include": [
+        "packages/*/src/**/*.ts", // @monorepo-only
+        "packages/*/src/**/*.tsx", // @monorepo-only
+        "tests/e2e/**/*.ts", // @monorepo-only
+        "playwright.config.ts", // @monorepo-only
         "resources/js/**/*.ts",
         "resources/js/**/*.d.ts",
-        "resources/js/**/*.tsx",
-        "tests/e2e/**/*.ts",
-        "playwright.config.ts"
+        "resources/js/**/*.tsx"
     ]
 }

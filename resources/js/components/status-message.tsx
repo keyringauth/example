@@ -1,5 +1,5 @@
 import { CircleCheck } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn } from '@keyringjs/ui-react/utils';
 
 /**
  * A flashed status ("We've emailed you a link", "Saved"), as a soft green

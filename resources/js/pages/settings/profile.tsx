@@ -3,16 +3,16 @@ import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileCo
 import DeleteUser from '@/components/delete-user';
 import InputError from '@/components/input-error';
 import StatusMessage from '@/components/status-message';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Button } from '@keyringjs/ui-react/button';
+import { Input } from '@keyringjs/ui-react/input';
 import {
     InsetCard,
     InsetCardBody,
     InsetCardDescription,
     InsetCardHeader,
     InsetCardTitle,
-} from '@/components/ui/inset-card';
-import { Label } from '@/components/ui/label';
+} from '@keyringjs/ui-react/inset-card';
+import { Label } from '@keyringjs/ui-react/label';
 import { edit } from '@/routes/profile';
 import { send } from '@/routes/verification';
 import type { Auth } from '@/types';

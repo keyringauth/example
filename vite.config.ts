@@ -8,6 +8,7 @@ import { bunny } from 'laravel-vite-plugin/fonts';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
 export default defineConfig({
+    defaultPackage: '.', // @monorepo-only: dev and build act on the app at the root
     plugins: lazyPlugins(() => [
         laravel({
             input: ['resources/css/app.css', 'resources/js/app.tsx'],
@@ -51,6 +52,7 @@ export default defineConfig({
             'tailwind.config.js',
             'resources/js/actions/**',
             'resources/js/components/ui/*',
+            'packages/ui-react/src/components/ui/*', // @monorepo-only
             'resources/js/routes/**',
             'resources/js/wayfinder/**',
         ],
@@ -70,6 +72,7 @@ export default defineConfig({
             '.github/**',
             'composer.json',
             'resources/js/components/ui/*',
+            'packages/ui-react/src/components/ui/*', // @monorepo-only
             'resources/views/mail/*',
         ],
         sortTailwindcss: {

@@ -6,7 +6,7 @@ import {
     InsetCardDescription,
     InsetCardHeader,
     InsetCardTitle,
-} from '@/components/ui/inset-card';
+} from '@keyringjs/ui-react/inset-card';
 import { edit as editAppearance } from '@/routes/appearance';
 
 export default function Appearance() {

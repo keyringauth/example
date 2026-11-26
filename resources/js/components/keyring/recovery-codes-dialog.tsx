@@ -2,7 +2,7 @@ import { confirmEnrollment } from '@keyringjs/keyring/react';
 import { Copy } from 'lucide-react';
 import { useState } from 'react';
 import type { Recovery } from '@/components/keyring/sign-in-methods';
-import { Button } from '@/components/ui/button';
+import { Button } from '@keyringjs/ui-react/button';
 import {
     Dialog,
     DialogContent,
@@ -10,8 +10,8 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
-} from '@/components/ui/dialog';
-import { Spinner } from '@/components/ui/spinner';
+} from '@keyringjs/ui-react/dialog';
+import { Spinner } from '@keyringjs/ui-react/spinner';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { run } from '@/keyring/actions';
 

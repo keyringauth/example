@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import { cn } from "@/lib/utils"
+import { cn } from "../../lib/utils"
 
 /*
  * entity/ui's field: a white well with a fine ring and a short drop, that

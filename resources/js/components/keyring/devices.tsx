@@ -2,13 +2,13 @@ import { router } from '@inertiajs/react';
 import { Laptop } from 'lucide-react';
 import { ago } from '@/components/keyring/sign-in-methods';
 import RowIcon from '@/components/keyring/row-icon';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@keyringjs/ui-react/badge';
+import { Button } from '@keyringjs/ui-react/button';
 import {
     InsetCardDescription,
     InsetCardList,
     InsetCardTitle,
-} from '@/components/ui/inset-card';
+} from '@keyringjs/ui-react/inset-card';
 import { type Place, place } from '@/keyring/format';
 
 export type DeviceRow = {

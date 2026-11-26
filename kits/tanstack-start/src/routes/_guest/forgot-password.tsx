@@ -47,6 +47,7 @@ function ForgotPassword() {
 
             <div className="space-y-6">
                 <form
+                    method="post"
                     onSubmit={(event) => {
                         event.preventDefault();
                         void form.post('/forgot-password', {

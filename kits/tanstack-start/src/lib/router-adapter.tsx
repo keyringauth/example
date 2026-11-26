@@ -269,6 +269,7 @@ function Form({
 
     return (
         <form
+            method="post"
             ref={element}
             {...props}
             onSubmit={async (event) => {

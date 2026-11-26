@@ -190,6 +190,8 @@ The pages emailed links open are sent with `Referrer-Policy: no-referrer` and `C
 
 The root route loads `GET /api/me` for every page, on the server and in the browser. When Keyring has ended the session, that answers a `401` `signed-out` once: a page that needs a session sends the user to the login page with Keyring's message. Each signed-in page also loads its own JSON from Laravel, so Laravel decides whether the user may see it: a `403` `enroll-first` or `change-password` goes to `/settings/security`, with Keyring's reason, and a `423` to `/confirm` and back. Anything else that fails shows TanStack Router's error page, rather than an empty form.
 
+Pages render on the server, so a form can be sent before React has taken it over. Every form has `method="post"` (`src/forms.test.ts` checks), so one sent that early never puts what was typed, a password included, in the address.
+
 `?redirect=` only ever holds a path on this site, one that starts with a single `/` and has no control characters (`src/lib/local-path.ts`). A `redirect` in Keyring's answers is followed by its path only, under the same rule.
 
 Signing out (`src/keyring/sign-out.ts`) only leaves the page once `POST /logout` has worked, and forgets the sign-in alerts and the held page kept for the user. When it fails, the reason shows in a toast (or beside the button, on the verify-email pages).

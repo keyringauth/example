@@ -48,6 +48,7 @@ function DeviceReport() {
             description="Someone signed in to your account from a new device."
         >
             <form
+                method="post"
                 className="grid gap-6 text-center"
                 onSubmit={(event) => {
                     event.preventDefault();

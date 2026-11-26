@@ -73,6 +73,7 @@ function Profile() {
                 </InsetCardHeader>
 
                 <form
+                    method="post"
                     className="space-y-4 rounded-lg bg-card p-4 shadow-inset"
                     onSubmit={(event) => {
                         event.preventDefault();

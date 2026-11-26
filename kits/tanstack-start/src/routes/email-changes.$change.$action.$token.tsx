@@ -57,6 +57,7 @@ function EmailChange() {
             description="Someone asked to change the email address on your account."
         >
             <form
+                method="post"
                 className="grid gap-6 text-center"
                 onSubmit={(event) => {
                     event.preventDefault();

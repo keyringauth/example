@@ -53,6 +53,7 @@ function EmailVerification() {
             description="One more step to finish setting up your account."
         >
             <form
+                method="post"
                 className="grid gap-6 text-center"
                 onSubmit={(event) => {
                     event.preventDefault();

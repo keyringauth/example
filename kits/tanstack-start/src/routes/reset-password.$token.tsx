@@ -41,6 +41,7 @@ function ResetPassword() {
             description="Please enter your new password below"
         >
             <form
+                method="post"
                 onSubmit={(event) => {
                     event.preventDefault();
                     void form.post('/reset-password', {

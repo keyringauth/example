@@ -69,6 +69,7 @@ export default function DeleteUser() {
                         </DialogDescription>
 
                         <form
+                            method="post"
                             className="space-y-6"
                             onSubmit={(event) => {
                                 event.preventDefault();

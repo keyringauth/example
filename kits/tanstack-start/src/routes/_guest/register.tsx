@@ -36,6 +36,7 @@ function Register() {
             description="Enter your details below to create your account"
         >
             <form
+                method="post"
                 className="flex flex-col gap-6"
                 inert={form.processing}
                 onSubmit={(event) => {

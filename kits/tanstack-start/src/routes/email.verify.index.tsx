@@ -42,6 +42,7 @@ function VerifyEmail() {
             {status && <StatusMessage className="mb-6">{status}</StatusMessage>}
 
             <form
+                method="post"
                 className="space-y-6 text-center"
                 onSubmit={(event) => {
                     event.preventDefault();

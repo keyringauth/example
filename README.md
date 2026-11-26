@@ -364,6 +364,10 @@ Each link signs the browser out first, then signs in or starts the sign in as on
 
 <!-- @monorepo-only:end -->
 
+## Headless frontends
+
+The same backend serves frontends Laravel doesn't serve, such as a TanStack Start or Nuxt app on one origin that passes everything under `/backend` on to Laravel. Set `APP_FRONTEND=headless` and `APP_URL` to the frontend's address: Laravel then renders no pages, the app's pages and Keyring's answer JSON requests with their name and props, `GET /api/me` has the shared props, and Keyring sends users to the frontend's pages. [docs/headless-api.md](docs/headless-api.md) lists the settings and every endpoint with its JSON. Inertia stays the default, and Inertia visits get what they always have.
+
 ## What changed from Laravel's starter kit
 
 The app started as Laravel's React starter kit, with Fortify taken out and Keyring put in:

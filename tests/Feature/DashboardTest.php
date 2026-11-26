@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Keyring\Models\Authenticator;
 use Tests\TestCase;
 
 class DashboardTest extends TestCase
@@ -41,19 +40,6 @@ class DashboardTest extends TestCase
         $this->actingAs($user)->getJson(route('dashboard'))
             ->assertForbidden()
             ->assertJson(['status' => 'enroll-first', 'redirect' => '/settings/security']);
-    }
-
-    /**
-     * An emailed code is a step at sign in, not a second factor, and
-     * recovery codes are only a way back in.
-     */
-    public function test_an_emailed_code_is_not_the_second_factor_everyone_needs()
-    {
-        $user = User::factory()->create();
-        Authenticator::factory()->emailCode()->for($user, 'authenticatable')->create();
-
-        $this->actingAs($user)->get(route('dashboard'))
-            ->assertRedirect(route('security.edit', absolute: false));
     }
 
     public function test_the_public_pages_stay_open_to_someone_who_still_has_to_add_one()

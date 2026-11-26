@@ -190,10 +190,8 @@ class SecurityTest extends TestCase
     public function test_the_page_says_when_a_second_factor_is_still_needed()
     {
         $user = User::factory()->create();
-        $emailCode = Authenticator::factory()->emailCode()->for($user, 'authenticatable')->create();
 
-        // Getting in takes what the account has: the password and a code.
-        $this->actingAs($user)->verifiedWith($emailCode)
+        $this->actingAs($user)->withAssurance(Assurance::AAL1)
             ->get(route('security.edit'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->where('hasSecondFactor', false));

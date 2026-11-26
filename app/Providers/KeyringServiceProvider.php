@@ -15,7 +15,7 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Support\ServiceProvider;
 use Keyring\Facades\Keyring;
-use Keyring\Factors\EmailCode;
+use Keyring\Factors\EmailCode; // @monorepo-only
 use Keyring\Factors\Password;
 use Keyring\Factors\RecoveryCodes;
 use Keyring\Factors\Totp;
@@ -46,11 +46,12 @@ class KeyringServiceProvider extends ServiceProvider
             // OWASP ASVS 6.5.5 asks. Keyring's default also takes the code
             // before and the one after, for a phone whose clock is off.
             fn (Application $app) => $app->make(Totp::class, ['window' => 0]),
-            // An emailed code is a step at sign in, not a second factor:
-            // whoever reads the inbox can reset the password too. A password
-            // and a code is still AAL1, and doesn't count as having a second
-            // factor. Keyring makes apps opt in, and this app does.
-            EmailCode::asExtraStep(),
+            // Off: an emailed code is a step at sign in, not a second factor,
+            // since whoever reads the inbox can reset the password too. A
+            // password and a code is still AAL1, and doesn't count as having
+            // a second factor. Uncomment it to offer one anyway.
+            // \Keyring\Factors\EmailCode::asExtraStep(),
+            EmailCode::asExtraStep(), // @monorepo-only (The demo turns it on, to show what it is.)
             RecoveryCodes::class,
         ]);
 

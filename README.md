@@ -78,9 +78,9 @@ The app here is also the demo keyringphp.com runs and the browser tests drive: a
 | `tests/Feature/Demo/`    | the demo's tests                                                                                                      |
 | `resources/emails/`      | the Maizzle sources of the emails, which kits get built (see [Emails](#emails))                                       |
 
-The app reaches the demo only through lines tagged `@monorepo-only`, which the export strips: the provider in `bootstrap/providers.php`, `require __DIR__.'/demo.php'` in `routes/web.php`, the `demoAccounts`, `demoSettings` and `demoLocation` props in `WelcomeController`, `DashboardController` and `HandleInertiaRequests`, the `demo` locator in `config/keyring.php`, the demo's extras on the login page and in the header and sidebar, and the page resolver in `resources/js/app.tsx`. That resolver, `resources/js/demo/pages.ts`, takes a page in `resources/js/demo/pages` over the one of the same name in `resources/js/pages`. The demo's welcome page and dashboard render the plain ones with their own content inside (as `children`), so the header, the alerts and the layout are written once.
+The app reaches the demo only through lines tagged `@monorepo-only`, which the export strips: the provider in `bootstrap/providers.php`, `require __DIR__.'/demo.php'` in `routes/web.php`, the `demoAccounts`, `demoSettings` and `demoLocation` props in `WelcomeController`, `DashboardController` and `HandleInertiaRequests`, the `demo` locator in `config/keyring.php` and `.env.example`, the emailed codes `KeyringServiceProvider` registers for it, the demo's extras on the login page and in the header and sidebar, and the page resolver in `resources/js/app.tsx`. That resolver, `resources/js/demo/pages.ts`, takes a page in `resources/js/demo/pages` over the one of the same name in `resources/js/pages`. The demo's welcome page and dashboard render the plain ones with their own content inside (as `children`), and get the plain page's `layout` when they don't set one, so the header, the alerts and the layout are written once. `resources/js/pages.test.tsx` renders the plain ones, as a kit has them.
 
-The manifest's `forbid` list then names the demo's classes, paths, routes and props, and the export stops if any exported file still mentions one. A new reference to the demo from shared code has to be tagged, or the export fails.
+The manifest's `forbid` list then names `demo` and `Demo`, and the demo's classes, paths, routes and props, and the export stops if any exported file still has one in its text or its path. A new reference to the demo from shared code has to be tagged, or the export fails.
 
 ## Running it
 
@@ -101,6 +101,7 @@ The checks CI runs:
 npm run check                 # Vite+ lint and format
 npm run types:check
 npm run build
+npm test                      # the page tests (Vitest, through Vite+)
 composer test                 # Pint, PHPStan and the PHP tests
 node --test bin/              # the export script's own tests
 ```
@@ -113,7 +114,7 @@ node bin/export-kit.mjs inertia-react /tmp/starter-inertia-react --force      # 
 node bin/export-kit.mjs inertia-react /tmp/starter-inertia-react --skip-lock  # leave the lockfiles as copied
 ```
 
-The output is what the kit's repository gets: a complete Laravel app with no workspace in it. Run `composer install`, `npm ci`, `npm run build` and `composer ci:check` there to try it. The script needs git, npm and composer, and the monorepo's `node_modules` (for the formatter). It:
+The output is what the kit's repository gets: a complete Laravel app with no workspace in it. Run `composer install`, `npm ci`, `npm run build`, `npm test` and `composer ci:check` there to try it. The script needs git, npm and composer, and the monorepo's `node_modules` (for the formatter). It:
 
 1. Copies every file git tracks, as it is in the working tree (so uncommitted changes to tracked files come along, but untracked files never do), except `kits/`, `packages/`, `bin/`, `.github/` and the kit's `exclude` list. Symlinks stay symlinks.
 2. Inlines the workspace packages the kit uses: copies their files into the app, rewrites imports of them (`@keyringjs/ui-react/button` becomes `@/components/ui/button` again), and adds their dependencies to `package.json`.
@@ -121,7 +122,7 @@ The output is what the kit's repository gets: a complete Laravel app with no wor
 4. Leaves out text tagged monorepo-only: a line whose comment (`//`, `#`, `/*`, `<!--`, or the `*` inside a block comment) has `@monorepo-only` as a word of its own, and everything between lines tagged `@monorepo-only` followed by exactly `:start` and `:end`. This README's monorepo sections are blocks, and so are the shadcn paths in `tsconfig.json`; `tsconfig.json` and `vite.config.ts` also have single lines.
 5. Patches `composer.json` and `package.json`, and sets keys in `.env.example`.
 6. Puts the kit's README in front of what's left of this one.
-7. Stops with an error if any exported file still names a workspace package anywhere, in an import or not, or contains anything in the kit's `forbid` list.
+7. Stops with an error if any exported file still names a workspace package anywhere, in an import or not, or has anything in the kit's `forbid` list in its text or its path.
 8. Updates `package-lock.json` and `composer.lock` to match, without moving any version: what the kit removed leaves the locks, and nothing else changes.
 
 Each kit has a manifest, `kits/<kit>/kit.json` ([inertia-react's](kits/inertia-react/kit.json)). Paths are from the repository's root, and a trailing `/` means a directory and everything in it.
@@ -132,7 +133,7 @@ Each kit has a manifest, `kits/<kit>/kit.json` ([inertia-react's](kits/inertia-r
 | `repository` | Where releases are pushed, like `keyringphp/starter-inertia-react`.                                                                                                                      |
 | `readme`     | A Markdown file put in front of this README, without its monorepo sections.                                                                                                              |
 | `exclude`    | Paths the export leaves out.                                                                                                                                                             |
-| `forbid`     | Text no exported file may still contain, outside the lockfiles: what `exclude` leaves out, like the demo's classes and routes. The export stops with the files that do.                  |
+| `forbid`     | Text no exported file may still contain, in its path or (outside the lockfiles) its text: what `exclude` leaves out, like the demo's classes and routes. The export stops with them.     |
 | `inline`     | Workspace packages the kit uses: `package`, the files to copy (`from`, `to`) and `imports`, from the package's specifiers to the app's. Longest match wins.                              |
 | `copy`       | Files copied over the app last, `from` the monorepo `to` the export, minus an optional `exclude`: a headless kit's frontend, or config that replaces the backend's. `kit.json` never is. |
 | `format`     | A command the files whose imports changed go through, since a longer or shorter path can change how a line wraps.                                                                        |
@@ -174,7 +175,7 @@ The inertia-react export leaves out the demo, the Maizzle sources of the emails,
 
 ## CI and releases
 
-`.github/workflows/kits.yml` runs on pushes to `main` and on pull requests. It checks the monorepo, then exports every kit in `kits/*/kit.json`, installs it (`composer install`, `post-root-package-install`, `key:generate`, `npm ci`), builds it and runs its `composer ci:check`. It doesn't run `post-create-project-cmd` or the installer's own steps; those were checked by hand with the real installer against a local copy.
+`.github/workflows/kits.yml` runs on pushes to `main` and on pull requests. It checks the monorepo, then exports every kit in `kits/*/kit.json`, installs it (`composer install`, `post-root-package-install`, `key:generate`, `npm ci`), builds it and runs its `npm test` and `composer ci:check`. It doesn't run `post-create-project-cmd` or the installer's own steps; those were checked by hand with the real installer against a local copy.
 
 When a release is published (not a prerelease), each kit's tested export is pushed to its repository as one commit on `main`, tagged with the release's tag. The release job runs in the `release` environment. One-time setup:
 
@@ -209,11 +210,11 @@ What you can try:
 
 Keyring comes from Packagist (`keyring/keyring`) and its browser package from npm (`@keyringjs/keyring`), like in any other app.
 
-The app hashes passwords with argon2id (`HASH_DRIVER` in `.env.example`). If your database has accounts from when it used bcrypt, set `HASH_VERIFY=false`, so they're rehashed as they sign in.
+The app hashes passwords with argon2id (`HASH_DRIVER` in `.env.example`), where Laravel's default is bcrypt. To bring in accounts hashed with bcrypt, say from an app this one replaces, set `HASH_VERIFY=false`, so they're rehashed as they sign in.
 
 <!-- @monorepo-only:start -->
 
-For the demo accounts, `php artisan example:reset` does it too. That command is also how to get their recovery codes in the form Keyring makes them now: older, shorter codes are no longer accepted.
+This app hashed with bcrypt until it moved to argon2id, so a database from before then needs it. For the demo accounts, `php artisan example:reset` does it too. That command is also how to get their recovery codes in the form Keyring makes them now: older, shorter codes are no longer accepted.
 
 <!-- @monorepo-only:end -->
 
@@ -363,21 +364,23 @@ Each link signs the browser out first, then signs in or starts the sign in as on
 
 <!-- @monorepo-only:end -->
 
-## What changed from the starter kit
+## What changed from Laravel's starter kit
+
+The app started as Laravel's React starter kit, with Fortify taken out and Keyring put in:
 
 - `laravel/fortify` and `laravel/chisel` removed. `keyring/keyring` added, with its migrations published.
 - `App\Models\User` uses `HasKeyring`. Email and password can only change through Keyring's flows.
-- `App\Providers\KeyringServiceProvider` turns on every factor, a two-factor policy once someone has a second factor, the `keyring.enrolled` middleware that makes everyone add one, every security email and every risk signal (the breached password one behind a setting).
+- `App\Providers\KeyringServiceProvider` turns on every factor but emailed codes (there to uncomment, since they aren't a second factor), a two-factor policy once someone has a second factor, the `keyring.enrolled` middleware that makes everyone add one, every security email and every risk signal (the breached password one behind a setting).
 - `config/keyring.php` has the features, the page people are sent to for a second factor or a new password (both `/settings/security`), the list of words a password mustn't be made up of, the breached password check and the locator, both picked from `.env`.
 - `app/Notifications/Keyring` holds every email Keyring sends, with its views in `resources/views/emails/keyring`.
-- The kit's page names already match Keyring's (`auth/login`, `auth/challenge`…), so only step-up confirmation is remapped, to the challenge page.
+- Laravel's page names already match Keyring's (`auth/login`, `auth/challenge`…), so only step-up confirmation is remapped, to the challenge page.
 - New pages: `auth/challenge` (second step and step-up), and the pages emailed links open, each with one button that posts the link's token or signature in the body: `auth/email-change`, `auth/device-report` and `auth/email-verification`. Login gained passkey sign-in, and shows Keyring's message for whatever sent you there.
 - A key for a logo, and a sidebar link to Keyring's docs.
-- A welcome page about the demo instead of Laravel's, a dashboard of things to try, and sidebar links to this repository. <!-- @monorepo-only -->
+- A welcome page about the demo instead of Laravel's, a dashboard of things to try, sidebar links to this repository, and emailed codes turned on, to show what they are. <!-- @monorepo-only -->
 - Settings → Security lists sign-in methods (the password form opens from the password's row), where you're signed in (devices and sessions, with one "Sign out everywhere else"), and recent activity. It talks to Keyring's JSON routes through `@keyringjs/keyring` (`resources/js/keyring/actions.ts` handles the 423 step-up answer and shows Keyring's own messages).
 - `HandleInertiaRequests` shares the flashed `status` and its message from `Keyring::statusMessage()`.
 - Settings → Profile changes the name directly and the email through Keyring's confirmed flow.
-- The kit's Fortify tests were rewritten against Keyring (`php artisan test`).
+- Laravel's Fortify tests were rewritten against Keyring (`php artisan test`), and `npm test` renders the welcome page and the dashboard.
 
 ## OWASP ASVS
 
@@ -398,11 +401,11 @@ Keyring's docs have a page on what to turn on for each level of [OWASP ASVS 5.0.
 
 `tests/Feature/KeyringConformanceTest.php` runs Keyring's own conformance suite against this setup.
 
-What configuration can't do, and a real app still has to: serve over HTTPS (with `SESSION_SECURE_COOKIE=true`, which also gives Keyring's cookies their `__Host-` names), write down its timeouts and its word list, and give administrators a way to end someone's sessions (`php artisan keyring:sign-out`) and a process for someone who has lost every sign-in method. One thing here goes against Level 3 on purpose: email codes are registered, to show what they are.
+What configuration can't do, and a real app still has to: serve over HTTPS (with `SESSION_SECURE_COOKIE=true`, which also gives Keyring's cookies their `__Host-` names), write down its timeouts and its word list, and give administrators a way to end someone's sessions (`php artisan keyring:sign-out`) and a process for someone who has lost every sign-in method.
 
 <!-- @monorepo-only:start -->
 
-The demo also seeds two accounts with a published password, which a real app leaves out.
+Two things in the demo aren't for a real app: it registers emailed codes, to show what they are, which goes against Level 3, and it seeds two accounts with a published password.
 
 <!-- @monorepo-only:end -->
 

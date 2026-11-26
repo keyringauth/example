@@ -58,13 +58,12 @@ return [
     | Set "reveal_taken" to true to say when an address is taken and sign new
     | users in straight away, which lets anyone check who has an account.
     |
-    | This app keeps it off. KEYRING_REVEAL_TAKEN is only here so the browser
-    | tests can show the two pages nobody reaches without it: the "check your
-    | inbox" page and the one the emailed link opens for a signed-in user.
+    | This app keeps it off, and KEYRING_REVEAL_TAKEN=true turns it on.
     |
     */
 
     'registration' => [
+        // @monorepo-only (The browser tests turn it on, for the two pages nobody reaches without it: the "check your inbox" page and the one the emailed link opens for a signed-in user.)
         'reveal_taken' => (bool) env('KEYRING_REVEAL_TAKEN', false),
     ],
 

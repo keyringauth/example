@@ -5,7 +5,7 @@ import { baseURL, env, kit, laravelPort, port, server } from './tests/e2e/env';
  * One kit per run, picked with E2E_KIT (tests/e2e/env.ts), since both serve
  * the same throwaway database: `npm run test:browser` for the Inertia kit,
  * `npm run test:browser:tanstack` for the TanStack one. Each is its own
- * project, named after it.
+ * project, so their screenshots are told apart in reports.
  */
 export default defineConfig({
     testDir: 'tests/e2e',
@@ -16,6 +16,18 @@ export default defineConfig({
     use: {
         baseURL,
         trace: 'retain-on-failure',
+    },
+    // Both kits compare against the same screenshots (tests/e2e/screenshots).
+    snapshotPathTemplate: '{testDir}/screenshots/{arg}{ext}',
+    expect: {
+        toHaveScreenshot: {
+            // A little room for font rendering, and nothing more: a page
+            // that drifts from the other kit's should fail.
+            maxDiffPixelRatio: 0.01,
+            threshold: 0.2,
+            animations: 'disabled',
+            caret: 'hide',
+        },
     },
     projects: [{ name: kit, use: { ...devices['Desktop Chrome'] } }],
     webServer: {

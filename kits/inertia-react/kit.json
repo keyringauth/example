@@ -89,6 +89,7 @@
     },
     "package": {
         "scripts": {
+            "dev:tanstack": null,
             "test:browser": null,
             "test:browser:octane": null,
             "emails": null,

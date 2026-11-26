@@ -433,6 +433,48 @@ void describe('exportKit', () => {
         }
     });
 
+    void test('refuses a file whose path has what the kit forbids', () => {
+        const manifest = JSON.parse(
+            fs.readFileSync(path.join(root, 'kits/demo/kit.json'), 'utf8'),
+        );
+        write('kits/demo/kit.json', { ...manifest, forbid: ['Demo'] });
+        // Nothing in the text, and a binary file is only checked by its path.
+        write('resources/js/DemoBanner.tsx', 'export {};\n');
+        fs.writeFileSync(
+            path.join(root, 'Demo.png'),
+            Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]),
+        );
+        track();
+
+        try {
+            assert.throws(
+                () => exportTo(path.join(tmp, 'forbid-path')),
+                (error) =>
+                    error instanceof ExportError &&
+                    error.message.includes(
+                        'resources/js/DemoBanner.tsx (Demo, in its path)',
+                    ) &&
+                    error.message.includes('Demo.png (Demo, in its path)'),
+            );
+        } finally {
+            write('kits/demo/kit.json', manifest);
+            execFileSync(
+                'git',
+                [
+                    'rm',
+                    '-q',
+                    '--cached',
+                    'resources/js/DemoBanner.tsx',
+                    'Demo.png',
+                ],
+                { cwd: root },
+            );
+            fs.rmSync(path.join(root, 'resources/js/DemoBanner.tsx'));
+            fs.rmSync(path.join(root, 'Demo.png'));
+            track();
+        }
+    });
+
     void test('only writes outside the repository', () => {
         assert.throws(
             () => exportTo(path.join(root, 'build')),

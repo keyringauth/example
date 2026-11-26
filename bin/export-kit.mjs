@@ -24,8 +24,9 @@
  *      .env.example.
  *   6. Prepend the kit's `readme` to the README.
  *   7. Refuse to finish while any file still names a workspace package, or
- *      mentions anything in the kit's `forbid` list: what it leaves out, like
- *      the monorepo's demo, which no exported file may still reach.
+ *      mentions anything in the kit's `forbid` list, in its text or its path:
+ *      what it leaves out, like the monorepo's demo, which no exported file
+ *      may still reach.
  *   8. Update package-lock.json and composer.lock to match, without moving
  *      any version: packages the kit removed leave the locks, and nothing
  *      else changes (needs npm and composer; --skip-lock leaves them as
@@ -272,11 +273,20 @@ function run(command, args, cwd) {
     execFileSync(command, args, { cwd, stdio: 'inherit' });
 }
 
-/** Lists the files that still contain any of `names`, with the name. */
+/**
+ * Lists the files whose path or text still contains any of `names`, with
+ * the name. Binary files and symlinks are only checked by their path.
+ */
 function findLeftovers(out, files, names) {
     const leftovers = [];
 
     for (const file of files) {
+        for (const name of names) {
+            if (file.includes(name)) {
+                leftovers.push(`${file} (${name}, in its path)`);
+            }
+        }
+
         const target = path.join(out, file);
 
         if (lstat(target)?.isFile() !== true) {
@@ -567,8 +577,8 @@ export function exportKit({
 
     // 7. Nothing may still name a workspace package, in any form: quoted,
     // in a template literal, in an unquoted CSS url(), or in prose. Nor may
-    // anything mention what the kit forbids: what it excluded, which
-    // whatever still reaches for would break without.
+    // anything mention what the kit forbids, in its text or its path: what
+    // it excluded, which whatever still reaches for would break without.
     const exported = [...written].filter(
         (file) => !/\.lock$|-lock\.json$/.test(file),
     );

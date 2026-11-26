@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import AppearanceTabs from '@/components/appearance-tabs';
+import AppearanceTabs from '@keyringjs/ui-react/components/appearance-tabs';
 import {
     InsetCard,
     InsetCardBody,

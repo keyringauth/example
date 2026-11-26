@@ -2,17 +2,24 @@
     "name": "@keyringjs/ui-react",
     "version": "0.0.0",
     "private": true,
-    "description": "The shadcn/ui primitives, and the app components built on them, that every React starter kit shares: no router or Inertia imports.",
+    "description": "The shadcn/ui primitives, and the app components built on them, that every React starter kit shares. The ones that link or post reach the app's router through ./adapter, which each app provides.",
     "type": "module",
     "sideEffects": false,
     "exports": {
+        "./adapter": "./src/adapter.tsx",
+        "./types": "./src/types/index.ts",
+        "./routes": "./src/routes/index.ts",
+        "./routes/*": "./src/routes/*.ts",
         "./utils": "./src/lib/utils.ts",
+        "./lib/*": "./src/lib/*.ts",
         "./hooks/use-appearance": "./src/hooks/use-appearance.tsx",
         "./hooks/use-initials": "./src/hooks/use-initials.tsx",
         "./hooks/*": "./src/hooks/*.ts",
         "./components/*": "./src/components/*.tsx",
+        "./layouts/*": "./src/layouts/*.tsx",
         "./keyring/factors": "./src/keyring/factors.tsx",
         "./keyring/*": "./src/keyring/*.ts",
+        "./demo/*": "./src/demo/*.ts",
         "./*": "./src/components/ui/*.tsx"
     },
     "dependencies": {
@@ -33,9 +40,11 @@
         "clsx": "^2.1.1",
         "input-otp": "^1.4.2",
         "lucide-react": "^0.475.0",
+        "sonner": "^2.0.0",
         "tailwind-merge": "^3.0.1"
     },
     "peerDependencies": {
+        "@keyringjs/keyring": "^0.1.1 || ^0.2.0",
         "react": "^19.2.0",
         "react-dom": "^19.2.0"
     }

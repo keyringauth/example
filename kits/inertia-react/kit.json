@@ -13,7 +13,8 @@
         "resources/views/demo/",
         "tests/Feature/Demo/",
         "resources/emails/",
-        "maizzle.config.js"
+        "maizzle.config.js",
+        "resources/js/lib/adapter.tsx"
     ],
     "forbid": [
         "demo",
@@ -59,10 +60,24 @@
             "package": "@keyringjs/ui-react",
             "from": "packages/ui-react/src/",
             "to": "resources/js/",
+            "exclude": [
+                "packages/ui-react/src/adapter.tsx",
+                "packages/ui-react/src/types/",
+                "packages/ui-react/src/routes/",
+                "packages/ui-react/src/lib/url.ts",
+                "packages/ui-react/src/demo/"
+            ],
+            "unformatted": ["packages/ui-react/src/components/ui/"],
             "imports": {
+                "@keyringjs/ui-react/adapter": "@inertiajs/react",
+                "@keyringjs/ui-react/types": "@/types",
+                "@keyringjs/ui-react/routes": "@/routes",
+                "@keyringjs/ui-react/routes/": "@/routes/",
                 "@keyringjs/ui-react/utils": "@/lib/utils",
+                "@keyringjs/ui-react/lib/": "@/lib/",
                 "@keyringjs/ui-react/hooks/": "@/hooks/",
                 "@keyringjs/ui-react/components/": "@/components/",
+                "@keyringjs/ui-react/layouts/": "@/layouts/",
                 "@keyringjs/ui-react/keyring/": "@/keyring/",
                 "@keyringjs/ui-react/": "@/components/ui/"
             }
@@ -91,6 +106,7 @@
     "package": {
         "scripts": {
             "dev:tanstack": null,
+            "test:browser:tanstack": null,
             "test:browser": null,
             "test:browser:octane": null,
             "emails": null,

@@ -10,10 +10,10 @@ import {
     ShieldCheck,
     Smartphone,
 } from 'lucide-react';
-import RowIcon from '@/components/keyring/row-icon';
+import RowIcon from '@keyringjs/ui-react/components/keyring/row-icon';
 import { Button } from '@keyringjs/ui-react/button';
 import { InsetCard, InsetCardBody } from '@keyringjs/ui-react/inset-card';
-import { useClipboard } from '@/hooks/use-clipboard';
+import { useClipboard } from '@keyringjs/ui-react/hooks/use-clipboard';
 import Welcome from '@/pages/welcome';
 import { dashboard, login } from '@/routes';
 

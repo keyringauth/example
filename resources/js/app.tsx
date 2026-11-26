@@ -1,6 +1,7 @@
 import { createInertiaApp } from '@inertiajs/react';
 import { Toaster } from '@/components/ui/sonner';
 import { resolveDemoPage } from '@/demo/pages'; // @monorepo-only
+import { withAdapter } from '@/lib/adapter'; // @monorepo-only
 import { TooltipProvider } from '@keyringjs/ui-react/tooltip';
 import { initializeTheme } from '@keyringjs/ui-react/hooks/use-appearance';
 import { pageLayout } from '@/layouts/page-layout';
@@ -13,6 +14,7 @@ void createInertiaApp({
     layout: pageLayout,
     strictMode: true,
     withApp(app) {
+        app = withAdapter(app); // @monorepo-only (the shared components' Link, Form and router: Inertia's)
         return (
             <TooltipProvider delayDuration={0}>
                 {app}

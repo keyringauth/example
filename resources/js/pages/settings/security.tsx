@@ -3,12 +3,14 @@ import { Head, usePage } from '@inertiajs/react';
 import { KeyRound, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useEffect } from 'react';
 import { toast } from 'sonner';
-import Activity, { type ActivityRow } from '@/components/keyring/activity';
-import { type DeviceRow } from '@/components/keyring/devices';
+import Activity, {
+    type ActivityRow,
+} from '@keyringjs/ui-react/components/keyring/activity';
+import { type DeviceRow } from '@keyringjs/ui-react/components/keyring/devices';
 import SignInMethods, {
     type AuthenticatorRow,
-} from '@/components/keyring/sign-in-methods';
-import SignedIn from '@/components/keyring/signed-in';
+} from '@keyringjs/ui-react/components/keyring/sign-in-methods';
+import SignedIn from '@keyringjs/ui-react/components/keyring/signed-in';
 import { Alert, AlertDescription, AlertTitle } from '@keyringjs/ui-react/alert';
 import { Badge } from '@keyringjs/ui-react/badge';
 import { InsetCard, InsetCardBody } from '@keyringjs/ui-react/inset-card';

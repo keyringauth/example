@@ -6,7 +6,7 @@ import InputError from '@keyringjs/ui-react/components/input-error';
 import PasswordInput from '@keyringjs/ui-react/components/password-input';
 import StatusMessage from '@keyringjs/ui-react/components/status-message';
 import TextDivider from '@keyringjs/ui-react/components/text-divider';
-import TextLink from '@/components/text-link';
+import TextLink from '@keyringjs/ui-react/components/text-link';
 import DemoLogin from '@/demo/login'; // @monorepo-only
 import { Button } from '@keyringjs/ui-react/button';
 import { Checkbox } from '@keyringjs/ui-react/checkbox';

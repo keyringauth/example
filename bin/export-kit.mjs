@@ -12,13 +12,15 @@
  *      monorepo's own tooling and the kit's `exclude` list. Untracked files
  *      are never exported, and symlinks are copied as symlinks.
  *   2. Inline the workspace packages the kit lists under `inline`: copy their
- *      files into the app, rewrite imports of the package to the app's paths,
- *      and add the package's dependencies to the app's package.json.
+ *      files (minus the entry's `exclude`) into the app, rewrite imports of
+ *      the package to the app's paths, and add the package's dependencies to
+ *      the app's package.json.
  *   3. Copy the kit's `copy` entries over the result (a headless kit's
  *      frontend, or config that replaces the shared backend's).
  *   4. Drop text tagged monorepo-only (see stripMonorepoOnly below), and
  *      run the files whose imports changed through the kit's `format`
- *      command (from the monorepo root, which has the node_modules).
+ *      command (from the monorepo root, which has the node_modules), but
+ *      for inlined files under the entry's `unformatted` paths.
  *   5. Apply `composer` and `package` to composer.json and package.json as
  *      JSON merge patches (RFC 7396: null removes a key), and `env` to
  *      .env.example.
@@ -398,10 +400,19 @@ export function exportKit({
 
     const importRules = {};
     const inlined = new Set();
+    // Inlined files the formatter leaves alone, as the monorepo's does
+    // (shadcn's primitives), even when their imports change.
+    const unformatted = new Set();
     const inlinedDependencies = {};
 
     for (const entry of kit.inline) {
-        const sources = files.filter((file) => matches(file, entry.from));
+        const sources = files.filter(
+            (file) =>
+                matches(file, entry.from) &&
+                !(entry.exclude ?? []).some((skipped) =>
+                    matches(file, skipped),
+                ),
+        );
 
         if (sources.length === 0) {
             fail(`inline: nothing tracked at ${entry.from}`);
@@ -419,6 +430,14 @@ export function exportKit({
             copyFile(path.join(root, file), path.join(out, target));
             written.add(target);
             inlined.add(target);
+
+            if (
+                (entry.unformatted ?? []).some((skipped) =>
+                    matches(file, skipped),
+                )
+            ) {
+                unformatted.add(target);
+            }
         }
 
         Object.assign(importRules, entry.imports ?? {});
@@ -486,7 +505,7 @@ export function exportKit({
             const before = text;
             text = rewriteImports(text, importRules);
 
-            if (text !== before && !inlined.has(file)) {
+            if (text !== before && !unformatted.has(file)) {
                 rewritten.push(file);
             }
         }

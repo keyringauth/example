@@ -475,6 +475,115 @@ void describe('exportKit', () => {
         }
     });
 
+    void test("leaves out an inlined package's excluded files", () => {
+        const manifest = JSON.parse(
+            fs.readFileSync(path.join(root, 'kits/demo/kit.json'), 'utf8'),
+        );
+        write('kits/demo/kit.json', {
+            ...manifest,
+            inline: [
+                {
+                    ...manifest.inline[0],
+                    exclude: ['packages/ui/src/lib/'],
+                    imports: {
+                        ...manifest.inline[0].imports,
+                        '@fixture/ui/utils': '@/utils',
+                    },
+                },
+            ],
+        });
+        track();
+
+        try {
+            const out = exportTo(path.join(tmp, 'inline-exclude'));
+
+            assert.ok(!fs.existsSync(path.join(out, 'resources/js/lib')));
+            assert.ok(
+                fs.existsSync(
+                    path.join(out, 'resources/js/components/ui/button.tsx'),
+                ),
+            );
+            assert.match(
+                read(out, 'resources/js/app.ts'),
+                /export \{ cn \} from '@\/utils';/,
+            );
+        } finally {
+            write('kits/demo/kit.json', manifest);
+            track();
+        }
+    });
+
+    void test('formats the files whose imports changed, but the unformatted ones', () => {
+        const manifest = JSON.parse(
+            fs.readFileSync(path.join(root, 'kits/demo/kit.json'), 'utf8'),
+        );
+        // A formatter that marks every file it's given.
+        write(
+            'kits/demo/format.mjs',
+            "import fs from 'node:fs';\nfor (const file of process.argv.slice(2)) fs.appendFileSync(file, '// formatted\\n');\n",
+        );
+        write(
+            'packages/ui/src/components/ui/card.tsx',
+            "import { cn } from '@fixture/ui/utils';\nexport const Card = cn;\n",
+        );
+        write(
+            'packages/ui/src/components/panel.tsx',
+            "import { cn } from '@fixture/ui/utils';\nexport const Panel = cn;\n",
+        );
+        write('kits/demo/kit.json', {
+            ...manifest,
+            format: ['node', path.join(root, 'kits/demo/format.mjs')],
+            inline: [
+                {
+                    ...manifest.inline[0],
+                    unformatted: ['packages/ui/src/components/ui/'],
+                },
+            ],
+        });
+        track();
+
+        try {
+            const out = exportTo(path.join(tmp, 'formatted'));
+
+            // The app's own file, and an inlined one, whose imports changed.
+            assert.match(read(out, 'resources/js/app.ts'), /\/\/ formatted\n$/);
+            assert.match(
+                read(out, 'resources/js/components/panel.tsx'),
+                /\/\/ formatted\n$/,
+            );
+            // A primitive, left as it was but for its import.
+            assert.equal(
+                read(out, 'resources/js/components/ui/card.tsx'),
+                "import { cn } from '@/lib/utils';\nexport const Card = cn;\n",
+            );
+            // Nothing changed in this one, so it isn't formatted.
+            assert.doesNotMatch(
+                read(out, 'resources/js/components/ui/button.tsx'),
+                /formatted/,
+            );
+        } finally {
+            write('kits/demo/kit.json', manifest);
+            execFileSync(
+                'git',
+                [
+                    'rm',
+                    '-q',
+                    '--cached',
+                    'kits/demo/format.mjs',
+                    'packages/ui/src/components/ui/card.tsx',
+                    'packages/ui/src/components/panel.tsx',
+                ],
+                { cwd: root },
+            );
+            fs.rmSync(path.join(root, 'kits/demo/format.mjs'));
+            fs.rmSync(
+                path.join(root, 'packages/ui/src/components/ui/card.tsx'),
+            );
+            fs.rmSync(path.join(root, 'packages/ui/src/components/panel.tsx'));
+            track();
+        }
+    });
+
     void test('only writes outside the repository', () => {
         assert.throws(
             () => exportTo(path.join(root, 'build')),

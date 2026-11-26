@@ -557,7 +557,7 @@ void describe('exportKit', () => {
         }
     });
 
-    void test('formats the files whose imports changed, but the unformatted ones', () => {
+    void test('formats the code whose imports or monorepo-only lines changed, but the unformatted', () => {
         const manifest = JSON.parse(
             fs.readFileSync(path.join(root, 'kits/demo/kit.json'), 'utf8'),
         );
@@ -573,6 +573,10 @@ void describe('exportKit', () => {
         write(
             'packages/ui/src/components/panel.tsx',
             "import { cn } from '@fixture/ui/utils';\nexport const Panel = cn;\n",
+        );
+        write(
+            'resources/js/tagged.ts',
+            'export const a = 1;\nexport const b = 2; // @monorepo-only\n',
         );
         write('kits/demo/kit.json', {
             ...manifest,
@@ -595,6 +599,11 @@ void describe('exportKit', () => {
                 read(out, 'resources/js/components/panel.tsx'),
                 /\/\/ formatted\n$/,
             );
+            // One that lost a monorepo-only line.
+            assert.equal(
+                read(out, 'resources/js/tagged.ts'),
+                'export const a = 1;\n// formatted\n',
+            );
             // A primitive, left as it was but for its import.
             assert.equal(
                 read(out, 'resources/js/components/ui/card.tsx'),
@@ -616,6 +625,7 @@ void describe('exportKit', () => {
                     'kits/demo/format.mjs',
                     'packages/ui/src/components/ui/card.tsx',
                     'packages/ui/src/components/panel.tsx',
+                    'resources/js/tagged.ts',
                 ],
                 { cwd: root },
             );
@@ -624,6 +634,7 @@ void describe('exportKit', () => {
                 path.join(root, 'packages/ui/src/components/ui/card.tsx'),
             );
             fs.rmSync(path.join(root, 'packages/ui/src/components/panel.tsx'));
+            fs.rmSync(path.join(root, 'resources/js/tagged.ts'));
             track();
         }
     });

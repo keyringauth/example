@@ -144,7 +144,7 @@
             "laravel": {
                 "installer": {
                     "post-create-project": [
-                        "@php -r \"getenv('LARAVEL_INSTALLER_NO_NODE') || passthru('npm ci --prefix frontend');\""
+                        "@php -r \"getenv('LARAVEL_INSTALLER_NO_NODE') || passthru('npm ci --prefix frontend');\" --"
                     ]
                 }
             }
@@ -156,8 +156,26 @@
     },
     "package": {
         "dependencies": null,
-        "devDependencies": null,
-        "optionalDependencies": null,
+        "devDependencies": {
+            "@babel/core": null,
+            "@laravel/vite-plugin-wayfinder": null,
+            "@maizzle/framework": null,
+            "@playwright/test": null,
+            "@rolldown/plugin-babel": null,
+            "@types/node": null,
+            "babel-plugin-react-compiler": null,
+            "playwright": null,
+            "vite-plus": null,
+            "concurrently": "^10.0.3"
+        },
+        "optionalDependencies": {
+            "@rollup/rollup-linux-x64-gnu": null,
+            "@rollup/rollup-win32-x64-msvc": null,
+            "@tailwindcss/oxide-linux-x64-gnu": null,
+            "@tailwindcss/oxide-win32-x64-msvc": null,
+            "lightningcss-linux-x64-gnu": null,
+            "lightningcss-win32-x64-msvc": null
+        },
         "overrides": null,
         "scripts": {
             "build": "npm run build --prefix frontend",

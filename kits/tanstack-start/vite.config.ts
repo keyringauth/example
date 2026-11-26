@@ -8,6 +8,9 @@ import { defineConfig, searchForWorkspaceRoot } from 'vite-plus';
 
 const root = dirname(fileURLToPath(import.meta.url));
 
+/** Where the dev server listens: localhost:3000, or FRONTEND_PORT. */
+const port = Number(process.env.FRONTEND_PORT) || 3000;
+
 /**
  * Where @keyringjs/keyring really is. Linked to a local checkout while
  * working on Keyring itself (see the README), it's outside this workspace,
@@ -46,14 +49,14 @@ export default defineConfig({
         dedupe: ['react', 'react-dom', '@keyringjs/keyring'],
     },
     server: {
-        port: 3000,
+        port,
         strictPort: true,
         fs: {
             allow: [searchForWorkspaceRoot(root), ...keyringPackage()],
         },
     },
     preview: {
-        port: 3000,
+        port,
         strictPort: true,
     },
     ssr: {

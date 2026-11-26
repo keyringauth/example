@@ -18,9 +18,10 @@
  *   3. Copy the kit's `copy` entries over the result (a headless kit's
  *      frontend, or config that replaces the shared backend's).
  *   4. Drop text tagged monorepo-only (see stripMonorepoOnly below), and
- *      run the files whose imports changed through the kit's `format`
- *      command (from the monorepo root, which has the node_modules), but
- *      for inlined files under the entry's `unformatted` paths.
+ *      run the code whose imports or monorepo-only lines changed through the
+ *      kit's `format` command (from the monorepo root, which has the
+ *      node_modules), but for inlined files under the entry's `unformatted`
+ *      paths.
  *   5. Apply `composer` and `package` to composer.json and package.json as
  *      JSON merge patches (RFC 7396: null removes a key), and `env` to
  *      .env.example. A headless kit's `frontend` is an npm package of its
@@ -574,10 +575,11 @@ export function exportKit({
         let text = stripMonorepoOnly(original, file);
 
         if (/\.(c|m)?(j|t)sx?$|\.vue$|\.css$/.test(file)) {
-            const before = text;
             text = rewriteImports(text, importRules[appOf(file)]);
 
-            if (text !== before && !unformatted.has(file)) {
+            // A line taken out or a path made longer or shorter can change
+            // how the code around it wraps.
+            if (text !== original && !unformatted.has(file)) {
                 rewritten.push(file);
             }
         }

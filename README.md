@@ -4,11 +4,11 @@
 
 Laravel starter kits with [Keyring](https://github.com/keyringphp/keyring) for sign in, passkeys, second factors, sessions and security emails. Every kit shares one Laravel backend, the app at the root of this repository, and each is also published on its own, ready for `laravel new`.
 
-| Kit              | Frontend                                                          | Install                                                       |
-| ---------------- | ----------------------------------------------------------------- | ------------------------------------------------------------- |
-| `inertia-react`  | Inertia and React, the app in this repository (`resources/js`)    | `laravel new my-app --using=keyringphp/starter-inertia-react` |
-| `tanstack-start` | TanStack Start, talking to the backend headless (coming, `kits/`) |                                                               |
-| `nuxt`           | Nuxt, talking to the backend headless (coming, `kits/`)           |                                                               |
+| Kit              | Frontend                                                                             | Install                                                       |
+| ---------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| `inertia-react`  | Inertia and React, the app in this repository (`resources/js`)                       | `laravel new my-app --using=keyringphp/starter-inertia-react` |
+| `tanstack-start` | TanStack Start, talking to the backend headless (in progress, `kits/tanstack-start`) | not exported yet                                              |
+| `nuxt`           | Nuxt, talking to the backend headless (coming, `kits/`)                              |                                                               |
 
 ## Installing a kit
 
@@ -35,10 +35,12 @@ resources/js/               # inertia-react's frontend: pages, layouts, Keyring'
 resources/css/app.css       # inertia-react's stylesheet: the theme, then its @source lines
 packages/
 ├── theme/                  # @keyringjs/theme: Tailwind v4, the palette, shadcn tokens, dark mode, fonts
-└── ui-react/               # @keyringjs/ui-react: the shadcn/ui primitives, cn() and useIsMobile()
+└── ui-react/               # @keyringjs/ui-react: the shadcn/ui primitives, cn(), useIsMobile(), and the
+                            # router-free app components built on them (inputs, status note, logo...)
 kits/
 ├── inertia-react/          # kit.json (how to export it) and the README its repository gets
-└── <name>/                 # a headless kit: kit.json and its frontend app (coming)
+├── tanstack-start/         # the TanStack Start frontend, headless (in progress, see its README)
+└── <name>/                 # a headless kit: kit.json and its frontend app
 bin/export-kit.mjs          # builds one kit as a standalone Laravel app
 .github/workflows/kits.yml  # checks the monorepo and every kit, and publishes them on release
 ```
@@ -60,9 +62,12 @@ It brings Tailwind and `tw-animate-css` with it. Dark mode follows a `dark` clas
 import { Button } from '@keyringjs/ui-react/button';
 import { useIsMobile } from '@keyringjs/ui-react/hooks/use-mobile';
 import { cn } from '@keyringjs/ui-react/utils';
+import InputError from '@keyringjs/ui-react/components/input-error';
 ```
 
-Two things stay in the app because they need Inertia: the toaster (`resources/js/components/ui/sonner.tsx`, which shows Inertia's flashed toasts) and `toUrl()` (`resources/js/lib/url.ts`, which reads Inertia's link types). So do Keyring's own components, pages and layouts, until the TanStack kit gives them a router-free shape. `components.json` (and the `paths` in `tsconfig.json`) point shadcn's CLI at the package, so `npx shadcn add <component>` writes new primitives to `packages/ui-react/src/components/ui`. An exported kit gets the usual `components.json` back, pointing at its own `resources/js/components/ui`.
+Besides the primitives, it has the app components that need no router: `app-logo-icon`, `app-logo-mark`, `code-input`, `heading`, `input-error`, `password-input`, `status-message` and `text-divider`, under `@keyringjs/ui-react/components/`. An exported kit gets them back in `resources/js/components`.
+
+Two things stay in the app because they need Inertia: the toaster (`resources/js/components/ui/sonner.tsx`, which shows Inertia's flashed toasts) and `toUrl()` (`resources/js/lib/url.ts`, which reads Inertia's link types). So do Keyring's own components, the pages and the layouts, which link with Inertia's `Link`, read `usePage()` or post with Inertia's forms. The TanStack kit has its own copies of the layouts and the app shell for now, with TanStack Router's links (see its README). `components.json` (and the `paths` in `tsconfig.json`) point shadcn's CLI at the package, so `npx shadcn add <component>` writes new primitives to `packages/ui-react/src/components/ui`. An exported kit gets the usual `components.json` back, pointing at its own `resources/js/components/ui`.
 
 ## The demo
 
@@ -370,6 +375,12 @@ The same backend serves frontends Laravel doesn't serve, such as a TanStack Star
 
 Headless mode needs Keyring 0.4 or later, and the headless kits `@keyringjs/keyring` 0.2 or later, neither released yet. Until they are, `composer.json` stays on Keyring `^0.3`, which runs the Inertia app but not headless mode.
 
+<!-- @monorepo-only:start -->
+
+The TanStack Start kit in `kits/tanstack-start` is the first of them. `npm run dev:tanstack` runs it with this backend in headless mode, on `http://localhost:3765`: see [its README](kits/tanstack-start/README.md).
+
+<!-- @monorepo-only:end -->
+
 ## What changed from Laravel's starter kit
 
 The app started as Laravel's React starter kit, with Fortify taken out and Keyring put in:
@@ -467,3 +478,9 @@ composer require keyring/keyring:@dev
 ```
 
 Composer then symlinks `../keyring`. For the browser package, `npm install ../keyring/js` after building it there (`cd ../keyring/js && bun install && bun run build`). Don't commit either change: `git checkout composer.json composer.lock package.json package-lock.json` and `composer install && npm install` put the published versions back.
+
+<!-- @monorepo-only:start -->
+
+The TanStack kit needs `@keyringjs/keyring` 0.2, which isn't published yet, so link it the same way, with `npm install ../keyring/js -w kits/tanstack-start`. That changes `kits/tanstack-start/package.json` and `package-lock.json`: don't commit those either. `npm install` only works without the link once 0.2 is published.
+
+<!-- @monorepo-only:end -->

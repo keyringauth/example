@@ -101,7 +101,7 @@ Accept: application/json
 X-Requested-With: XMLHttpRequest
 ```
 
-and the browser's cookies, which a same-origin `fetch()` sends by default. In `@keyringjs/keyring` 0.2, `json()` sends both headers. Point it at Laravel with `configureRequests({ baseUrl: '/backend' })`.
+and the browser's cookies, which a same-origin `fetch()` sends by default. In `@keyringjs/keyring` 0.2, `json()` sends both headers. Point it at Laravel, in the browser, with ``configureRequests({ baseUrl: `${window.location.origin}/backend` })``: `baseUrl` has to be a full URL, and `'/backend'` on its own throws.
 
 All of these routes, the app's and Keyring's, are `web` routes: the session, CSRF protection and Keyring's session middleware run on every one. That's why there's no Sanctum. It's only needed for routes in the `api` group, and there are none.
 
@@ -356,7 +356,7 @@ Keyring's routes have no prefix here: `/login`, `/login/challenge`, `/confirm`, 
 | `challenge`          | `/login/challenge/{factor?}`                       | `/login/challenge`                   |
 | `confirm`            | `/confirm/{factor?}`                               | `/confirm`                           |
 
-The pages emailed links open have to be at exactly those paths on the frontend: emailed links start at `FRONTEND_URL` and keep Keyring's paths. Send them with the headers Keyring's guide lists (`Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Frame-Options: DENY`), and load them in the browser, not on the server. Each page loads its props from Laravel with the link's own path and query under `/backend`: a signed link's signature only covers Keyring's path and query, so it holds there, and a bad or expired one is a `403`. The `url` those pages post to is Laravel's path without `/backend`, so put `/backend` in front of it (`configureRequests({ baseUrl: '/backend' })` does).
+The pages emailed links open have to be at exactly those paths on the frontend: emailed links start at `FRONTEND_URL` and keep Keyring's paths. Send them with the headers Keyring's guide lists (`Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Frame-Options: DENY`), and load them in the browser, not on the server. Each page loads its props from Laravel with the link's own path and query under `/backend`: a signed link's signature only covers Keyring's path and query, so it holds there, and a bad or expired one is a `403`. The `url` those pages post to is Laravel's path without `/backend`, so put `/backend` in front of it (`configureRequests()` with `/backend` in its `baseUrl` does).
 
 Signing in answers `{"status": "authenticated", "redirect": "{FRONTEND_URL}/dashboard", "alerts": [...]}`, or a `202` `challenge` with `"page": "challenge"` when another factor is needed. A challenge with no sign in waiting, because the frontend's challenge page was opened on its own or the sign in ran out, answers a `422` with `"page": "login"` and the reason on the `email` field, for the `GET` that loads the page and the `POST` that answers it alike. Keyring's `guest` routes, such as `/login`, redirect a signed-in request instead of answering it, so check `GET /api/me` before showing them.
 

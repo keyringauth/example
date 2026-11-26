@@ -81,13 +81,14 @@ return [
     | docs/headless-api.md.
     |
     | "frontend_url" is where the frontend's pages are, which on one origin
-    | is APP_URL itself.
+    | is APP_URL itself. Unset or empty, it's APP_URL. It may have a path,
+    | such as https://example.com/app, when the frontend's pages are there.
     |
     */
 
-    'frontend' => env('APP_FRONTEND', 'inertia'),
+    'frontend' => env('APP_FRONTEND') ?: 'inertia',
 
-    'frontend_url' => rtrim((string) env('FRONTEND_URL', env('APP_URL', 'http://localhost')), '/'),
+    'frontend_url' => rtrim((string) (env('FRONTEND_URL') ?: env('APP_URL', 'http://localhost')), '/'),
 
     /*
     |--------------------------------------------------------------------------
@@ -100,13 +101,15 @@ return [
     |
     | A headless frontend's server is that proxy, and trusting it is how
     | Laravel learns the browser's address and the frontend's host, scheme
-    | and prefix (X-Forwarded-For, -Host, -Proto, -Prefix). Unset, headless
-    | mode trusts a proxy on this machine (127.0.0.1 and ::1). The proxy
-    | must set X-Forwarded-For itself, never pass on the browser's.
+    | and prefix (X-Forwarded-For, -Host, -Proto, -Prefix). Unset or empty,
+    | headless mode trusts a proxy on this machine (127.0.0.1 and ::1), so
+    | anything on loopback that forwards requests to Laravel is trusted,
+    | and Inertia mode trusts none. The proxy must set X-Forwarded-For
+    | itself, never pass on the browser's.
     |
     */
 
-    'trusted_proxies' => env('TRUSTED_PROXIES', env('APP_FRONTEND') === 'headless' ? '127.0.0.1,::1' : null),
+    'trusted_proxies' => env('TRUSTED_PROXIES') ?: (env('APP_FRONTEND') === 'headless' ? '127.0.0.1,::1' : null),
 
     /*
     |--------------------------------------------------------------------------

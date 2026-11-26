@@ -18,7 +18,9 @@ cd my-app
 composer dev
 ```
 
-The installer runs `composer create-project keyringphp/starter-inertia-react`, so that works on its own too, followed by `npm install && npm run build`. Either way the new app gets its `.env` from `.env.example`, an app key and a migrated SQLite database, like Laravel's own starter kits. The demo accounts aren't seeded: `php artisan db:seed` adds them.
+Without the installer, `composer create-project keyringphp/starter-inertia-react my-app` followed by `npm install && npm run build` does the same. Either way the new app gets its `.env` from `.env.example`, an app key and a migrated SQLite database, like Laravel's own starter kits. The demo accounts aren't seeded: `php artisan db:seed` adds them.
+
+`APP_URL` in `.env` has to be the address the app is opened at, because Keyring builds the passkey origin and every emailed link from it. `laravel new my-app` sets it (to `http://my-app.test` under Herd or Valet, `http://localhost:8000` otherwise), and `composer create-project` sets `http://localhost:8000`, where `composer dev` serves. `laravel new .` leaves it at `http://localhost`, so set it yourself after that, or whenever you serve the app somewhere else.
 
 Each kit's repository (`keyringphp/starter-<kit>`) is read-only and built from this one on every release, so issues and pull requests come here.
 
@@ -57,7 +59,7 @@ import { useIsMobile } from '@keyringjs/ui-react/hooks/use-mobile';
 import { cn } from '@keyringjs/ui-react/utils';
 ```
 
-Two things stay in the app because they need Inertia: the toaster (`resources/js/components/ui/sonner.tsx`, which shows Inertia's flashed toasts) and `toUrl()` (`resources/js/lib/url.ts`, which reads Inertia's link types). So do Keyring's own components, pages and layouts, until the TanStack kit gives them a router-free shape. Add new shadcn primitives to `packages/ui-react/src/components/ui`.
+Two things stay in the app because they need Inertia: the toaster (`resources/js/components/ui/sonner.tsx`, which shows Inertia's flashed toasts) and `toUrl()` (`resources/js/lib/url.ts`, which reads Inertia's link types). So do Keyring's own components, pages and layouts, until the TanStack kit gives them a router-free shape. `components.json` (and the `paths` in `tsconfig.json`) point shadcn's CLI at the package, so `npx shadcn add <component>` writes new primitives to `packages/ui-react/src/components/ui`. An exported kit gets the usual `components.json` back, pointing at its own `resources/js/components/ui`.
 
 ## Running it
 
@@ -92,13 +94,14 @@ node bin/export-kit.mjs inertia-react /tmp/starter-inertia-react --skip-lock  # 
 
 The output is what the kit's repository gets: a complete Laravel app with no workspace in it. Run `composer install`, `npm ci`, `npm run build` and `composer ci:check` there to try it. The script needs git, npm and composer, and the monorepo's `node_modules` (for the formatter). It:
 
-1. Copies everything git tracks (or would) in the working tree, except `kits/`, `packages/`, `bin/`, `.github/` and the kit's `exclude` list.
+1. Copies every file git tracks, as it is in the working tree (so uncommitted changes to tracked files come along, but untracked files never do), except `kits/`, `packages/`, `bin/`, `.github/` and the kit's `exclude` list. Symlinks stay symlinks.
 2. Inlines the workspace packages the kit uses: copies their files into the app, rewrites imports of them (`@keyringjs/ui-react/button` becomes `@/components/ui/button` again), and adds their dependencies to `package.json`.
 3. Copies the kit's own files over the result.
-4. Leaves out text tagged monorepo-only: any line with `@monorepo-only` in a comment, and everything between lines tagged `@monorepo-only` followed by `:start` and `:end`. This README's monorepo sections are one, and `tsconfig.json` and `vite.config.ts` have a few lines.
+4. Leaves out text tagged monorepo-only: a line whose comment (`//`, `#`, `/*`, `<!--`, or the `*` inside a block comment) has `@monorepo-only` as a word of its own, and everything between lines tagged `@monorepo-only` followed by exactly `:start` and `:end`. This README's monorepo sections are blocks, and so are the shadcn paths in `tsconfig.json`; `tsconfig.json` and `vite.config.ts` also have single lines.
 5. Patches `composer.json` and `package.json`, and sets keys in `.env.example`.
 6. Puts the kit's README in front of what's left of this one.
-7. Updates `package-lock.json` and `composer.lock` to match, without moving any version: what the kit removed leaves the locks, and nothing else changes.
+7. Stops with an error if any exported file still names a workspace package anywhere, in an import or not.
+8. Updates `package-lock.json` and `composer.lock` to match, without moving any version: what the kit removed leaves the locks, and nothing else changes.
 
 Each kit has a manifest, `kits/<kit>/kit.json` ([inertia-react's](kits/inertia-react/kit.json)). Paths are from the repository's root, and a trailing `/` means a directory and everything in it.
 
@@ -139,21 +142,26 @@ A headless kit lives in `kits/<name>/`, its `kit.json` next to its frontend app,
 }
 ```
 
-Its frontend's own `package.json` and lockfile come along with `copy`. One thing the script doesn't do yet: an inlined package's dependencies always go into the root `package.json`, where a kit that inlines `@keyringjs/ui-react` into `frontend/` would want them in `frontend/package.json` (and its lockfile updated).
+That's the shape the manifest leaves room for, but the TanStack kit still has to build out how its frontend installs:
+
+- As a workspace member, `kits/tanstack-start` has no lockfile of its own (the root `package-lock.json` holds everything), so `frontend/` needs one written at export time.
+- An inlined package's dependencies always go into the root `package.json`, where a kit inlining `@keyringjs/ui-react` into `frontend/` wants them in `frontend/package.json`.
+- Import rules apply to every exported file, whichever package or directory it's in, and are plain text swaps, so the target has to be an alias the frontend resolves (like `~/components/ui/`), not a relative path.
 
 The inertia-react export leaves out the browser tests and Octane, which is only here to run them under FrankenPHP: without a server binary installed, Octane would take over `composer dev`.
 
 ## CI and releases
 
-`.github/workflows/kits.yml` runs on pushes to `main` and on pull requests. It checks the monorepo, then exports every kit in `kits/*/kit.json`, installs it the way `laravel new` does, builds it and runs its `composer ci:check`.
+`.github/workflows/kits.yml` runs on pushes to `main` and on pull requests. It checks the monorepo, then exports every kit in `kits/*/kit.json`, installs it (`composer install`, `post-root-package-install`, `key:generate`, `npm ci`), builds it and runs its `composer ci:check`. It doesn't run `post-create-project-cmd` or the installer's own steps; those were checked by hand with the real installer against a local copy.
 
-When a release is published, each kit's tested export is pushed to its repository as one commit on `main`, tagged with the release's tag. That needs, per kit:
+When a release is published (not a prerelease), each kit's tested export is pushed to its repository as one commit on `main`, tagged with the release's tag. The release job runs in the `release` environment. One-time setup:
 
-- the public repository from its `kit.json`, say `keyringphp/starter-inertia-react`, with a deploy key that can write;
-- that key's private half in a secret named after the kit: `STARTER_INERTIA_REACT_DEPLOY_KEY` for `inertia-react`;
-- the repository on Packagist, so `laravel new --using` and `composer create-project` can find it.
+1. In this repository's settings, create the `release` environment and limit its deployment to tags (a tag rule such as `v*`), so its secrets are only handed to release runs.
+2. Per kit, create the public repository named in its `kit.json`, say `keyringphp/starter-inertia-react`, and add a deploy key with write access.
+3. Put that key's private half in a `release` environment secret named after the kit: `STARTER_INERTIA_REACT_DEPLOY_KEY` for `inertia-react`.
+4. Add the repository to Packagist, so `laravel new --using` and `composer create-project` can find it.
 
-A kit without its repository or secret is skipped, with a notice, rather than failing the release.
+Until a kit's repository exists, its release is skipped with a notice. Once it exists, a missing secret or a failed check fails the release. Re-running a release is safe: if the tag is already there with the same files, the job succeeds without pushing.
 
 <!-- @monorepo-only:end -->
 

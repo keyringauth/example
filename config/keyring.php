@@ -12,7 +12,7 @@ use Keyring\Features;
 // to the frontend's pages, at FRONTEND_URL.
 $headless = env('APP_FRONTEND') === 'headless';
 $frontend = fn (string $path): string => $headless
-    ? rtrim((string) env('FRONTEND_URL', env('APP_URL', 'http://localhost')), '/').$path
+    ? rtrim((string) (env('FRONTEND_URL') ?: env('APP_URL', 'http://localhost')), '/').$path
     : $path;
 
 return [
@@ -106,11 +106,13 @@ return [
 
     'enrollment_url' => $frontend('/settings/security'),
 
-    // The pages anyone can open stay open to them meanwhile, and so does
-    // GET /api/me, which a headless frontend's layout needs on every page.
-    // The security page itself is let through by its path, which a headless
-    // frontend's /settings/security shares with Laravel's.
-    'enrollment_except' => ['home', 'well-known.passkeys', 'api.me'],
+    // The pages anyone can open stay open to them meanwhile. The security
+    // page itself is let through by its path, which Keyring takes from
+    // enrollment_url. In headless mode that's the frontend's path, which
+    // needn't be Laravel's (FRONTEND_URL can have a path of its own), so
+    // the security page's JSON is listed by name, with GET /api/me, which
+    // the frontend's layout needs on every page.
+    'enrollment_except' => ['home', 'well-known.passkeys', ...($headless ? ['security.edit', 'api.me'] : [])],
 
     /*
     |--------------------------------------------------------------------------
@@ -138,6 +140,13 @@ return [
     */
 
     'password_change_url' => $frontend('/settings/security'),
+
+    // As for enrollment: in headless mode the security page's JSON and
+    // GET /api/me are let through by name. Both only read, and the security
+    // page is what an Inertia user is held on anyway. Anything listed here
+    // stays open to whoever has the compromised password, so keep it to
+    // pages like these.
+    'password_change_except' => $headless ? ['security.edit', 'api.me'] : [],
 
     /*
     |--------------------------------------------------------------------------

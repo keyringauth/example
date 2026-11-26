@@ -40,12 +40,20 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             ...$this->sharedProps($request),
+            // Keyring flashes a status key after changes ("device-revoked"...)
+            // and "was this you?" alerts after signing in, for the next page.
+            // A headless frontend gets both in the JSON answers themselves
+            // instead (docs/headless-api.md), so /api/me leaves them out.
+            'status' => fn () => $request->session()->get('status'),
+            'statusMessage' => fn () => Keyring::statusMessage($request->session()->get('status')),
+            'keyringAlerts' => fn () => $request->session()->get('keyring.alerts', []),
         ];
     }
 
     /**
-     * The app's own shared props. A headless frontend gets them, resolved,
-     * from GET /api/me (MeController).
+     * The app's own shared props, other than the flashed ones: what a
+     * headless frontend's layout gets, resolved, from GET /api/me
+     * (MeController).
      *
      * @return array<string, mixed>
      */
@@ -56,11 +64,6 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
-            // Keyring flashes a status key after changes ("device-revoked"...)
-            // and "was this you?" alerts after signing in.
-            'status' => fn () => $request->session()->get('status'),
-            'statusMessage' => fn () => Keyring::statusMessage($request->session()->get('status')),
-            'keyringAlerts' => fn () => $request->session()->get('keyring.alerts', []),
             // A recovery code has been used, so it's time to make a new set.
             'replaceRecoveryCodes' => fn () => (bool) $request->user()?->keyring->shouldReplaceRecoveryCodes(),
             'demoLocation' => fn () => DemoProps::location($request), // @monorepo-only

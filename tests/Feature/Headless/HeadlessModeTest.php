@@ -9,8 +9,9 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
+use Keyring\Devices\DeviceManager;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
 /**
@@ -31,6 +32,9 @@ class HeadlessModeTest extends TestCase
         $this->assertSame('https://app.example.test/settings/security', config('keyring.enrollment_url'));
         $this->assertSame('https://app.example.test/settings/security', config('keyring.password_change_url'));
         $this->assertContains('api.me', config('keyring.enrollment_except'));
+        $this->assertContains('security.edit', config('keyring.enrollment_except'));
+        $this->assertSame(['security.edit', 'api.me'], config('keyring.password_change_except'));
+        $this->assertSame('127.0.0.1,::1', config('app.trusted_proxies'));
     }
 
     public function test_password_managers_are_sent_to_the_frontends_security_page()
@@ -89,7 +93,7 @@ class HeadlessModeTest extends TestCase
 
         $this->postJson(route('login.store'), ['email' => $user->email, 'password' => 'password'])
             ->assertOk()
-            ->assertExactJson(['status' => 'authenticated', 'redirect' => 'https://app.example.test/dashboard']);
+            ->assertExactJson(['status' => 'authenticated', 'redirect' => 'https://app.example.test/dashboard', 'alerts' => []]);
 
         $this->getJson(route('dashboard'))
             ->assertForbidden()
@@ -100,52 +104,102 @@ class HeadlessModeTest extends TestCase
     }
 
     /**
-     * Opening the emailed verification link signed out flashes a status for
-     * the login page, and the JSON client only gets a 401. It's kept until
-     * /api/me hands it over, once.
+     * A sign in answers with its "was this you?" alerts, so a headless
+     * frontend has them without reading the session. Here the second sign
+     * in, from a browser the account already knows, got a code wrong first.
      */
-    public function test_a_status_only_flashed_to_the_session_comes_back_from_api_me_once()
+    public function test_a_sign_in_answers_with_its_was_this_you_alerts()
+    {
+        $user = User::factory()->withSecondFactor()->create();
+        $secret = $user->keyring->all()->firstWhere('factor', 'totp')->secret;
+        // The code for the clock as the test has moved it.
+        $code = fn () => app(Google2FA::class)->oathTotp($secret, intdiv(now()->getTimestamp(), 30));
+
+        $this->postJson(route('login.store'), ['email' => $user->email, 'password' => 'password'])->assertStatus(202);
+
+        $device = $this->postJson(route('keyring.login.verify', 'totp'), ['code' => $code()])
+            ->assertOk()
+            ->assertExactJson(['status' => 'authenticated', 'redirect' => 'https://app.example.test/dashboard', 'alerts' => []])
+            ->getCookie($name = app(DeviceManager::class)->cookie());
+
+        $this->assertNotNull($device);
+        $this->postJson(route('logout'))->assertNoContent();
+
+        $this->travel(1)->minutes();
+
+        // fetch() sends the browser's cookies with JSON requests.
+        $this->withCredentials()->withCookie($name, $device->getValue())
+            ->postJson(route('login.store'), ['email' => $user->email, 'password' => 'password'])
+            ->assertStatus(202);
+        $this->postJson(route('keyring.login.verify', 'totp'), ['code' => '000000'])->assertUnprocessable();
+
+        $alerts = $this->postJson(route('keyring.login.verify', 'totp'), ['code' => $code()])
+            ->assertOk()
+            ->assertJsonPath('status', 'authenticated')
+            ->assertJsonPath('redirect', 'https://app.example.test/dashboard')
+            ->assertJsonPath('alerts.0.type', 'second_factor_failed')
+            ->assertJsonPath('alerts.0.factor', 'totp')
+            ->json('alerts');
+
+        $this->assertCount(1, $alerts);
+        $this->assertSame(['type', 'factor', 'at', 'ip'], array_keys($alerts[0]));
+
+        // Not handed over a second time: /api/me has no flashed fields.
+        $this->getJson(route('api.me'))->assertOk()->assertJsonMissingPath('keyringAlerts')->assertJsonMissingPath('status');
+    }
+
+    /**
+     * Opening the emailed verification link signed out answers the status
+     * with its 401, and flashes nothing for the login page to find.
+     */
+    public function test_a_verification_link_opened_signed_out_answers_sign_in_to_verify()
     {
         $user = User::factory()->unverified()->create();
         $link = URL::temporarySignedRoute('verification.verify', now()->addHour(), ['id' => $user->id, 'hash' => sha1($user->email)], absolute: false);
 
-        $this->getJson($link)->assertUnauthorized();
+        $this->getJson($link)
+            ->assertUnauthorized()
+            ->assertExactJson([
+                'status' => 'sign-in-to-verify',
+                'message' => __('keyring::status.sign-in-to-verify'),
+                'page' => 'login',
+                'redirect' => route('login'),
+            ]);
 
-        // Another request first, such as the frontend loading its login page.
-        $this->getJson(route('login'))->assertOk();
-
-        $this->getJson(route('api.me'))
-            ->assertJsonPath('status', 'sign-in-to-verify')
-            ->assertJsonPath('statusMessage', __('keyring::status.sign-in-to-verify'));
-
-        $this->getJson(route('api.me'))
-            ->assertJsonPath('status', null)
-            ->assertJsonPath('statusMessage', null);
+        $this->getJson(route('login'))->assertOk()->assertJsonPath('props.status', null);
     }
 
     /**
-     * Signing in flashes the "was this you?" alerts it finds, which a JSON
-     * sign in never answers with.
+     * A challenge with no sign in waiting, such as the frontend's challenge
+     * page opened on its own or after the sign in expired, names the login
+     * page with the reason on the email field, rather than redirecting.
      */
-    public function test_was_this_you_alerts_come_back_from_api_me_once()
+    public function test_a_challenge_with_no_pending_sign_in_names_the_login_page()
     {
-        $alerts = [['type' => 'second_factor_failed', 'factor' => 'totp', 'at' => now()->toIso8601String(), 'ip' => '203.0.113.7']];
+        foreach ([fn () => $this->getJson(route('keyring.login.challenge')), fn () => $this->postJson(route('keyring.login.verify', 'totp'), ['code' => '123456'])] as $request) {
+            $request()
+                ->assertUnprocessable()
+                ->assertJsonPath('page', 'login')
+                ->assertJsonValidationErrors('email');
+        }
+    }
 
-        Route::middleware('web')->post('_test/sign-in', function () use ($alerts) {
-            session()->flash('keyring.alerts', $alerts);
+    /**
+     * Where registration hides who has an account, an unverified address
+     * never gets a signed-in session, so a verified route answers 401. With
+     * KEYRING_REVEAL_TAKEN=true it does, and Laravel answers 403.
+     */
+    public function test_an_unverified_address_gets_a_401_or_with_reveal_taken_a_403()
+    {
+        $user = User::factory()->unverified()->withSecondFactor()->create();
 
-            return response()->json(['status' => 'authenticated']);
-        });
+        $this->actingAs($user)->getJson(route('dashboard'))->assertUnauthorized();
 
-        $user = User::factory()->withSecondFactor()->create();
+        config(['keyring.registration.reveal_taken' => true]);
 
-        $this->actingAs($user)->postJson('_test/sign-in')->assertOk();
-
-        // The frontend's dashboard loads its page before its layout asks.
-        $this->getJson(route('dashboard'))->assertOk();
-
-        $this->getJson(route('api.me'))->assertJsonPath('keyringAlerts', $alerts);
-        $this->getJson(route('api.me'))->assertJsonPath('keyringAlerts', []);
+        $this->actingAs($user)->getJson(route('dashboard'))
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Your email address is not verified.');
     }
 
     /**

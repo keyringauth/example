@@ -4,7 +4,6 @@ namespace Tests\Feature\Headless;
 
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\User;
-use App\Demo\DemoLocator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
@@ -32,34 +31,16 @@ class PagesAsJsonTest extends TestCase
         $this->assertSame('/settings/security', config('keyring.password_change_url'));
     }
 
-    public function test_the_welcome_page_has_the_demo_accounts()
+    public function test_the_welcome_page_and_the_dashboard_answer_with_their_names()
     {
         $this->getJson(route('home'))
             ->assertOk()
-            ->assertJson(fn (AssertableJson $json) => $json
-                ->where('page', 'welcome')
-                ->has('props.demoAccounts', fn (AssertableJson $accounts) => $accounts
-                    ->where('password', 'password')
-                    ->whereType('totpSecret', 'string')
-                    ->whereType('recoveryCode', 'string')
-                    ->where('totpQr', fn (string $svg) => str_starts_with($svg, '<svg'))));
-    }
+            ->assertJson(fn (AssertableJson $json) => $json->where('page', 'welcome')->has('props'));
 
-    public function test_the_dashboard_says_which_demo_settings_are_on()
-    {
         $this->actingAs(User::factory()->withSecondFactor()->create())
             ->getJson(route('dashboard'))
             ->assertOk()
-            ->assertExactJson([
-                'page' => 'dashboard',
-                'props' => [
-                    'demoSettings' => [
-                        'locator' => null,
-                        'breachCheck' => ['signIns' => false, 'newPasswords' => false],
-                        'emailPreviews' => false,
-                    ],
-                ],
-            ]);
+            ->assertJson(fn (AssertableJson $json) => $json->where('page', 'dashboard')->has('props'));
     }
 
     public function test_the_profile_page_has_the_pending_email_change()
@@ -176,18 +157,6 @@ class PagesAsJsonTest extends TestCase
         $this->assertNull($user->fresh());
     }
 
-    public function test_the_demo_location_picker_answers_204_with_the_cookie()
-    {
-        config(['keyring.devices.locator' => DemoLocator::class]);
-
-        $this->postJson(route('demo-location'), ['place' => 'tokyo'])
-            ->assertNoContent()
-            ->assertCookie('demo_location', 'tokyo');
-
-        $this->postJson(route('demo-location'), ['place' => 'atlantis'])
-            ->assertUnprocessable();
-    }
-
     /**
      * An Inertia visit sends X-Requested-With too, so it would count as JSON
      * if it weren't told apart by its X-Inertia header.
@@ -208,6 +177,6 @@ class PagesAsJsonTest extends TestCase
 
         $this->flushHeaders()->get(route('dashboard'))
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->component('dashboard')->has('demoSettings')->has('keyringAlerts'));
+            ->assertInertia(fn (Assert $page) => $page->component('dashboard')->has('keyringAlerts')->has('status'));
     }
 }

@@ -8,7 +8,7 @@ import { bunny } from 'laravel-vite-plugin/fonts';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
 export default defineConfig({
-    defaultPackage: '.', // @monorepo-only: dev and build act on the app at the root
+    defaultPackage: '.', // @monorepo-only (dev and build act on the root app)
     plugins: lazyPlugins(() => [
         laravel({
             input: ['resources/css/app.css', 'resources/js/app.tsx'],

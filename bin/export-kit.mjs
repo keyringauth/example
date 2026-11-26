@@ -8,8 +8,9 @@
  *
  * Driven by kits/<kit>/kit.json. The steps, in order:
  *
- *   1. Copy every file git tracks (or would track) in the working tree,
- *      minus the monorepo's own tooling and the kit's `exclude` list.
+ *   1. Copy every file git tracks, as it is in the working tree, minus the
+ *      monorepo's own tooling and the kit's `exclude` list. Untracked files
+ *      are never exported, and symlinks are copied as symlinks.
  *   2. Inline the workspace packages the kit lists under `inline`: copy their
  *      files into the app, rewrite imports of the package to the app's paths,
  *      and add the package's dependencies to the app's package.json.
@@ -22,7 +23,8 @@
  *      JSON merge patches (RFC 7396: null removes a key), and `env` to
  *      .env.example.
  *   6. Prepend the kit's `readme` to the README.
- *   7. Update package-lock.json and composer.lock to match, without moving
+ *   7. Refuse to finish while any file still names a workspace package.
+ *   8. Update package-lock.json and composer.lock to match, without moving
  *      any version: packages the kit removed leave the locks, and nothing
  *      else changes (needs npm and composer; --skip-lock leaves them as
  *      copied).
@@ -32,33 +34,26 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const root = path.resolve(import.meta.dirname, '..');
+const repositoryRoot = path.resolve(import.meta.dirname, '..');
 
 // Never part of any kit: the kits' manifests and frontends (a kit copies its
 // own), the shared packages (a kit inlines what it uses), the export tooling
 // in bin/ and the monorepo's CI.
 const MONOREPO_ONLY = ['kits/', 'packages/', 'bin/', '.github/'];
 
-const MARKER = '@monorepo-only';
+// The marker, as its own token in a comment: after //, #, /*, <!-- or the *
+// that starts a line inside a block comment, and followed by whitespace, the
+// end of the line or the comment's close. ":start" and ":end" mark a block.
+const MARKER =
+    /(?:\/\/|#|\/\*|<!--|^\s*\*)\s*@monorepo-only(:start|:end)?(?=\s|$|-->|\*\/)/;
 
-function usage(message) {
-    if (message) {
-        console.error(`export-kit: ${message}\n`);
-    }
-
-    console.error(
-        'Usage: node bin/export-kit.mjs <kit> <outdir> [--force] [--skip-lock]\n\n' +
-            `Kits: ${listKits().join(', ') || '(none)'}`,
-    );
-    process.exit(1);
-}
+export class ExportError extends Error {}
 
 function fail(message) {
-    console.error(`export-kit: ${message}`);
-    process.exit(1);
+    throw new ExportError(message);
 }
 
-function listKits() {
+export function listKits(root = repositoryRoot) {
     const dir = path.join(root, 'kits');
 
     if (!fs.existsSync(dir)) {
@@ -107,13 +102,12 @@ export function mergePatch(target, patch) {
 }
 
 /**
- * Drops what only makes sense in the monorepo: any line containing the
- * marker on its own, and everything from a line containing the marker
- * followed by ":start" through the line with the marker and ":end". The
- * marker sits in whatever comment the file type allows (`// ...`, `<!-- -->`).
+ * Drops what only makes sense in the monorepo: a line whose comment holds
+ * the marker, and everything from a line whose comment holds the marker
+ * followed by ":start" through the one with ":end", both included.
  */
 export function stripMonorepoOnly(text, file = 'file') {
-    if (!text.includes(MARKER)) {
+    if (!text.includes('@monorepo-only')) {
         return text;
     }
 
@@ -122,20 +116,24 @@ export function stripMonorepoOnly(text, file = 'file') {
     let closed = false;
 
     for (const line of text.split('\n')) {
-        if (line.includes(`${MARKER}:start`)) {
+        const marker = line.match(MARKER);
+
+        if (marker?.[1] === ':start') {
             if (inBlock) {
-                throw new Error(`${file}: nested ${MARKER} block`);
+                throw new ExportError(`${file}: nested monorepo-only block`);
             }
 
             inBlock = true;
-        } else if (line.includes(`${MARKER}:end`)) {
+        } else if (marker?.[1] === ':end') {
             if (!inBlock) {
-                throw new Error(`${file}: ${MARKER} end without a start`);
+                throw new ExportError(
+                    `${file}: monorepo-only block ends without a start`,
+                );
             }
 
             inBlock = false;
             closed = true;
-        } else if (!inBlock && !line.includes(MARKER)) {
+        } else if (!inBlock && !marker) {
             // A block set apart by blank lines leaves one blank line, not two.
             if (!(closed && line.trim() === '' && out.at(-1)?.trim() === '')) {
                 out.push(line);
@@ -146,7 +144,7 @@ export function stripMonorepoOnly(text, file = 'file') {
     }
 
     if (inBlock) {
-        throw new Error(`${file}: unclosed ${MARKER} block`);
+        throw new ExportError(`${file}: unclosed monorepo-only block`);
     }
 
     return out.join('\n');
@@ -183,16 +181,17 @@ export function applyEnv(text, overrides) {
 }
 
 /**
- * Rewrites quoted module specifiers. A rule ending in a slash rewrites every
- * specifier starting with it; any other rule only the exact specifier. The
- * longest matching rule wins.
+ * Rewrites module specifiers in quotes or backticks, so static, dynamic and
+ * template-literal imports and re-exports all move. A rule ending in a slash
+ * rewrites every specifier starting with it; any other rule only the exact
+ * specifier. The longest matching rule wins.
  */
 export function rewriteImports(text, rules) {
     const sorted = Object.entries(rules).sort(
         ([a], [b]) => b.length - a.length,
     );
 
-    return text.replace(/(['"])([^'"\s]+)\1/g, (match, quote, specifier) => {
+    return text.replace(/(['"`])([^'"`\s]+)\1/g, (match, quote, specifier) => {
         for (const [from, to] of sorted) {
             if (
                 from.endsWith('/')
@@ -211,22 +210,59 @@ function isText(buffer) {
     return !buffer.includes(0);
 }
 
-function trackedFiles() {
-    const output = execFileSync(
-        'git',
-        ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
-        { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
-    );
+function lstat(file) {
+    try {
+        return fs.lstatSync(file);
+    } catch {
+        return null;
+    }
+}
+
+/** What git tracks, minus files deleted in the working tree. */
+function trackedFiles(root) {
+    const output = execFileSync('git', ['ls-files', '-z', '--cached'], {
+        cwd: root,
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
+    });
 
     return [...new Set(output.split('\0').filter(Boolean))]
-        .filter((file) => fs.existsSync(path.join(root, file)))
+        .filter((file) => lstat(path.join(root, file)) !== null)
         .sort();
 }
 
 function copyFile(from, to) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.rmSync(to, { force: true });
+
+    const stat = fs.lstatSync(from);
+
+    if (stat.isSymbolicLink()) {
+        fs.symlinkSync(fs.readlinkSync(from), to);
+
+        return;
+    }
+
     fs.copyFileSync(from, to);
-    fs.chmodSync(to, fs.statSync(from).mode);
+    fs.chmodSync(to, stat.mode);
+}
+
+/**
+ * Whether `dir` holds an earlier export, so --force may empty it: its
+ * composer.json carries one of the kits' package names.
+ */
+function looksLikeExport(dir, root) {
+    try {
+        const name = readJson(path.join(dir, 'composer.json')).name;
+
+        return listKits(root).some(
+            (kit) =>
+                readJson(path.join(root, 'kits', kit, 'kit.json')).composer
+                    ?.name === name,
+        );
+    } catch {
+        return false;
+    }
 }
 
 function run(command, args, cwd) {
@@ -234,25 +270,47 @@ function run(command, args, cwd) {
     execFileSync(command, args, { cwd, stdio: 'inherit' });
 }
 
-function main() {
-    const args = process.argv.slice(2);
-    const flags = new Set(args.filter((arg) => arg.startsWith('--')));
-    const [kitName, outArg] = args.filter((arg) => !arg.startsWith('--'));
+/** Lists the files that still name a workspace package. */
+function findLeftovers(out, files, workspaceNames) {
+    const leftovers = [];
 
-    for (const flag of flags) {
-        if (!['--force', '--skip-lock'].includes(flag)) {
-            usage(`unknown option ${flag}`);
+    for (const file of files) {
+        const target = path.join(out, file);
+
+        if (lstat(target)?.isFile() !== true) {
+            continue;
+        }
+
+        const buffer = fs.readFileSync(target);
+
+        if (!isText(buffer)) {
+            continue;
+        }
+
+        const text = buffer.toString('utf8');
+
+        for (const name of workspaceNames) {
+            if (text.includes(name)) {
+                leftovers.push(`${file} (${name})`);
+            }
         }
     }
 
-    if (!kitName || !outArg) {
-        usage();
-    }
+    return leftovers;
+}
 
+export function exportKit({
+    root = repositoryRoot,
+    kit: kitName,
+    out: outArg,
+    force = false,
+    skipLock = false,
+    log = console.log,
+}) {
     const manifestPath = path.join(root, 'kits', kitName, 'kit.json');
 
-    if (!fs.existsSync(manifestPath)) {
-        usage(`no kit called "${kitName}" (kits/${kitName}/kit.json)`);
+    if (!/^[a-z0-9-]+$/.test(kitName) || !fs.existsSync(manifestPath)) {
+        fail(`no kit called "${kitName}" (kits/${kitName}/kit.json)`);
     }
 
     const kit = {
@@ -280,8 +338,15 @@ function main() {
     }
 
     if (fs.existsSync(out) && fs.readdirSync(out).length > 0) {
-        if (!flags.has('--force')) {
-            fail(`${out} is not empty (--force empties it first)`);
+        if (!force) {
+            fail(`${out} is not empty (--force empties an earlier export)`);
+        }
+
+        if (!looksLikeExport(out, root)) {
+            fail(
+                `${out} doesn't look like an earlier export (no composer.json ` +
+                    "with a kit's name), so --force leaves it alone",
+            );
         }
 
         fs.rmSync(out, { recursive: true, force: true });
@@ -289,10 +354,10 @@ function main() {
 
     fs.mkdirSync(out, { recursive: true });
 
-    console.log(`Exporting ${kit.name} to ${out}`);
+    log(`Exporting ${kit.name} to ${out}`);
 
     // 1. The app itself.
-    const files = trackedFiles();
+    const files = trackedFiles(root);
     const skip = [...MONOREPO_ONLY, ...kit.exclude];
     const written = new Set();
 
@@ -304,15 +369,19 @@ function main() {
     }
 
     // 2. Workspace packages, inlined.
-    const workspaceNames = fs
-        .readdirSync(path.join(root, 'packages'))
-        .filter((dir) =>
-            fs.existsSync(path.join(root, 'packages', dir, 'package.json')),
-        )
-        .map(
-            (dir) =>
-                readJson(path.join(root, 'packages', dir, 'package.json')).name,
-        );
+    const packagesDir = path.join(root, 'packages');
+    const workspaceNames = fs.existsSync(packagesDir)
+        ? fs
+              .readdirSync(packagesDir)
+              .filter((dir) =>
+                  fs.existsSync(path.join(packagesDir, dir, 'package.json')),
+              )
+              .map(
+                  (dir) =>
+                      readJson(path.join(packagesDir, dir, 'package.json'))
+                          .name,
+              )
+        : [];
 
     const importRules = {};
     const inlined = new Set();
@@ -342,8 +411,7 @@ function main() {
         Object.assign(importRules, entry.imports ?? {});
 
         const packageDir = path.join(
-            root,
-            'packages',
+            packagesDir,
             path.relative('packages', entry.from).split(path.sep)[0],
         );
         const manifest = readJson(path.join(packageDir, 'package.json'));
@@ -363,7 +431,9 @@ function main() {
             (file) =>
                 matches(file, entry.from) &&
                 path.basename(file) !== 'kit.json' &&
-                !(entry.exclude ?? []).some((skip) => matches(file, skip)),
+                !(entry.exclude ?? []).some((skipped) =>
+                    matches(file, skipped),
+                ),
         );
 
         if (sources.length === 0) {
@@ -385,6 +455,11 @@ function main() {
 
     for (const file of written) {
         const target = path.join(out, file);
+
+        if (lstat(target)?.isFile() !== true) {
+            continue;
+        }
+
         const buffer = fs.readFileSync(target);
 
         if (!isText(buffer)) {
@@ -450,8 +525,10 @@ function main() {
         }
     }
 
+    pkg.dependencies ??= {};
+
     for (const [name, range] of Object.entries(inlinedDependencies)) {
-        if (!pkg.dependencies?.[name] && !pkg.devDependencies?.[name]) {
+        if (!pkg.dependencies[name] && !pkg.devDependencies?.[name]) {
             pkg.dependencies[name] = range;
         }
     }
@@ -482,43 +559,41 @@ function main() {
             : '';
 
         fs.writeFileSync(readmePath, `${intro}\n\n${body}`.trimEnd() + '\n');
+        written.add('README.md');
     }
 
-    // Nothing may still point at the workspace.
-    const leftovers = [];
+    // 7. Nothing may still name a workspace package, in any form: quoted,
+    // in a template literal, in an unquoted CSS url(), or in prose.
+    const leftovers = findLeftovers(
+        out,
+        [...written].filter((file) => !/\.lock$|-lock\.json$/.test(file)),
+        workspaceNames,
+    );
+
+    if (leftovers.length > 0) {
+        fail(
+            'these files still name workspace packages, so add an inline ' +
+                `entry or import rule for them:\n  ${leftovers.join('\n  ')}`,
+        );
+    }
 
     for (const file of written) {
-        const buffer = fs.readFileSync(path.join(out, file));
+        const target = path.join(out, file);
 
-        if (!isText(buffer) || /\.lock$|-lock\.json$/.test(file)) {
-            continue;
-        }
-
-        const text = buffer.toString('utf8');
-
-        for (const name of workspaceNames) {
-            if (text.includes(`'${name}`) || text.includes(`"${name}`)) {
-                leftovers.push(`${file} (${name})`);
-            }
-        }
-
-        if (text.includes('packages/')) {
-            console.warn(
+        if (
+            lstat(target)?.isFile() &&
+            !/\.lock$|-lock\.json$/.test(file) &&
+            fs.readFileSync(target).includes('packages/')
+        ) {
+            log(
                 `  warning: ${file} mentions packages/, which the export doesn't have`,
             );
         }
     }
 
-    if (leftovers.length > 0) {
-        fail(
-            'these files still refer to workspace packages, so add an inline ' +
-                `entry or import rule for them:\n  ${leftovers.join('\n  ')}`,
-        );
-    }
-
-    // 7. Lockfiles to match.
-    if (!flags.has('--skip-lock')) {
-        console.log('Updating the lockfiles');
+    // 8. Lockfiles to match.
+    if (!skipLock) {
+        log('Updating the lockfiles');
         run(
             'npm',
             [
@@ -537,6 +612,16 @@ function main() {
         const lock = readJson(lockPath);
         lock.name = (kit.repository ?? `starter-${kit.name}`).split('/').pop();
         writeJson(lockPath, lock);
+
+        const lockLeftovers = findLeftovers(
+            out,
+            ['package-lock.json'],
+            workspaceNames,
+        );
+
+        if (lockLeftovers.length > 0) {
+            fail(`package-lock.json still links ${lockLeftovers.join(', ')}`);
+        }
 
         run(
             'composer',
@@ -569,7 +654,47 @@ function main() {
         }
     }
 
-    console.log(`Done: ${out}`);
+    log(`Done: ${out}`);
+
+    return out;
+}
+
+function main() {
+    const args = process.argv.slice(2);
+    const flags = new Set(args.filter((arg) => arg.startsWith('--')));
+    const [kit, out] = args.filter((arg) => !arg.startsWith('--'));
+    const usage =
+        'Usage: node bin/export-kit.mjs <kit> <outdir> [--force] [--skip-lock]\n\n' +
+        `Kits: ${listKits().join(', ') || '(none)'}`;
+
+    const unknown = [...flags].filter(
+        (flag) => !['--force', '--skip-lock'].includes(flag),
+    );
+
+    if (unknown.length > 0 || !kit || !out) {
+        if (unknown.length > 0) {
+            console.error(`export-kit: unknown option ${unknown[0]}\n`);
+        }
+
+        console.error(usage);
+        process.exit(1);
+    }
+
+    try {
+        exportKit({
+            kit,
+            out,
+            force: flags.has('--force'),
+            skipLock: flags.has('--skip-lock'),
+        });
+    } catch (error) {
+        if (error instanceof ExportError) {
+            console.error(`export-kit: ${error.message}`);
+            process.exit(1);
+        }
+
+        throw error;
+    }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {

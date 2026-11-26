@@ -1,11 +1,15 @@
 {
     "name": "inertia-react",
-    "title": "Inertia + React",
     "repository": "keyringphp/starter-inertia-react",
     "readme": "kits/inertia-react/README.md",
     "exclude": ["tests/e2e/", "playwright.config.ts", "config/octane.php"],
-    "copy": [],
-    "format": ["npx", "vp", "fmt"],
+    "copy": [
+        {
+            "from": "kits/inertia-react/components.json",
+            "to": "components.json"
+        }
+    ],
+    "format": ["npx", "--no-install", "vp", "fmt"],
     "inline": [
         {
             "package": "@keyringjs/theme",
@@ -58,11 +62,26 @@
         "APP_NAME": "Laravel",
         "APP_URL": "http://localhost",
         "DB_CONNECTION": "sqlite",
-        "DB_HOST": { "value": "127.0.0.1", "commented": true },
-        "DB_PORT": { "value": "3306", "commented": true },
-        "DB_DATABASE": { "value": "laravel", "commented": true },
-        "DB_USERNAME": { "value": "root", "commented": true },
-        "DB_PASSWORD": { "value": "", "commented": true },
+        "DB_HOST": {
+            "value": "127.0.0.1",
+            "commented": true
+        },
+        "DB_PORT": {
+            "value": "3306",
+            "commented": true
+        },
+        "DB_DATABASE": {
+            "value": "laravel",
+            "commented": true
+        },
+        "DB_USERNAME": {
+            "value": "root",
+            "commented": true
+        },
+        "DB_PASSWORD": {
+            "value": "",
+            "commented": true
+        },
         "CACHE_STORE": "database",
         "MAIL_FROM_ADDRESS": "\"hello@example.com\""
     }

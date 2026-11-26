@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, describe, test } from 'node:test';
 import {
     applyEnv,
+    ExportError,
+    exportKit,
     mergePatch,
     rewriteImports,
     stripMonorepoOnly,
@@ -53,6 +59,43 @@ void describe('stripMonorepoOnly', () => {
         ].join('\n');
 
         assert.equal(stripMonorepoOnly(text), 'a\n\nb');
+    });
+
+    void test('refuses an end without a start, and a nested block', () => {
+        assert.throws(
+            () => stripMonorepoOnly('x\n// @monorepo-only:end'),
+            /ends without a start/,
+        );
+        assert.throws(
+            () =>
+                stripMonorepoOnly(
+                    '# @monorepo-only:start\n# @monorepo-only:start\n# @monorepo-only:end',
+                ),
+            /nested/,
+        );
+    });
+
+    void test('only takes the marker as its own word in a comment', () => {
+        const text = [
+            'mentions @monorepo-only outside a comment',
+            '// @monorepo-only:started is not a start',
+            '// @monorepo-onlyish is not the marker',
+            '/* @monorepo-only */ dropped, trailing text and all',
+            ' * @monorepo-only:start',
+            'in a block comment',
+            ' * @monorepo-only:end',
+            'kept',
+        ].join('\n');
+
+        assert.equal(
+            stripMonorepoOnly(text),
+            [
+                'mentions @monorepo-only outside a comment',
+                '// @monorepo-only:started is not a start',
+                '// @monorepo-onlyish is not the marker',
+                'kept',
+            ].join('\n'),
+        );
     });
 
     void test('leaves untagged text alone', () => {
@@ -133,10 +176,250 @@ void describe('rewriteImports', () => {
         );
     });
 
+    void test('rewrites dynamic imports, re-exports and template literals', () => {
+        const source = [
+            "const sheet = await import('@keyringjs/ui-react/sheet');",
+            "export { cn } from '@keyringjs/ui-react/utils';",
+            'const lazy = (name) => import(`@keyringjs/ui-react/${name}`);',
+        ].join('\n');
+
+        assert.equal(
+            rewriteImports(source, rules),
+            [
+                "const sheet = await import('@/components/ui/sheet');",
+                "export { cn } from '@/lib/utils';",
+                'const lazy = (name) => import(`@/components/ui/${name}`);',
+            ].join('\n'),
+        );
+    });
+
     void test('leaves other specifiers alone', () => {
         const source =
             "import x from '@keyringjs/keyring';\nimport y from '@keyringjs/theme/fonts.css';";
 
         assert.equal(rewriteImports(source, rules), source);
+    });
+});
+
+void describe('exportKit', () => {
+    let tmp;
+    let root;
+
+    function write(file, contents) {
+        fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+        fs.writeFileSync(
+            path.join(root, file),
+            typeof contents === 'string'
+                ? contents
+                : JSON.stringify(contents, null, 4) + '\n',
+        );
+    }
+
+    function track() {
+        execFileSync('git', ['add', '-A', '.'], { cwd: root });
+    }
+
+    function exportTo(out, options = {}) {
+        return exportKit({
+            root,
+            kit: 'demo',
+            out,
+            skipLock: true,
+            log: () => {},
+            ...options,
+        });
+    }
+
+    function read(out, file) {
+        return fs.readFileSync(path.join(out, file), 'utf8');
+    }
+
+    before(() => {
+        tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'export-kit-test-'));
+        root = path.join(tmp, 'repo');
+        fs.mkdirSync(root);
+        execFileSync('git', ['init', '-q'], { cwd: root });
+
+        write('composer.json', {
+            name: 'fixture/monorepo',
+            require: { php: '^8.5', 'laravel/octane': '^2.0' },
+        });
+        write('package.json', {
+            private: true,
+            workspaces: ['packages/*', 'kits/*'],
+            dependencies: { '@fixture/ui': '0.0.0', react: '^19.0.0' },
+        });
+        write(
+            '.env.example',
+            'APP_URL=http://localhost:8000\nDB_CONNECTION=pgsql\n',
+        );
+        write(
+            'README.md',
+            '<!-- @monorepo-only:start -->\n# Monorepo\n<!-- @monorepo-only:end -->\n\n## The app\n',
+        );
+        write(
+            'resources/js/app.ts',
+            [
+                "import { Button } from '@fixture/ui/button';",
+                "export { cn } from '@fixture/ui/utils';",
+                'export const load = (name: string) => import(`@fixture/ui/${name}`);',
+                '',
+            ].join('\n'),
+        );
+        write('resources/js/e2e.ts', 'export {};\n');
+        write('packages/ui/package.json', {
+            name: '@fixture/ui',
+            dependencies: { clsx: '^2.1.1' },
+        });
+        write(
+            'packages/ui/src/components/ui/button.tsx',
+            "import { cn } from '../../lib/utils';\nexport const Button = cn;\n",
+        );
+        write('packages/ui/src/lib/utils.ts', 'export const cn = () => "";\n');
+        write('kits/demo/kit.json', {
+            name: 'demo',
+            repository: 'fixture/starter-demo',
+            readme: 'kits/demo/README.md',
+            exclude: ['resources/js/e2e.ts'],
+            inline: [
+                {
+                    package: '@fixture/ui',
+                    from: 'packages/ui/src/',
+                    to: 'resources/js/',
+                    imports: {
+                        '@fixture/ui/utils': '@/lib/utils',
+                        '@fixture/ui/': '@/components/ui/',
+                    },
+                },
+            ],
+            copy: [{ from: 'kits/demo/cors.php', to: 'config/cors.php' }],
+            composer: {
+                name: 'fixture/starter-demo',
+                require: { 'laravel/octane': null },
+            },
+            package: { scripts: { dev: 'vite' } },
+            env: { APP_URL: 'http://localhost', DB_CONNECTION: 'sqlite' },
+        });
+        write('kits/demo/README.md', '# Demo kit\n');
+        write('kits/demo/cors.php', '<?php return [];\n');
+        fs.symlinkSync('README.md', path.join(root, 'link.md'));
+        track();
+
+        write('untracked.txt', 'not tracked\n');
+    });
+
+    after(() => {
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+
+    void test('exports a standalone app', () => {
+        const out = exportTo(path.join(tmp, 'out'));
+
+        // Tracked files only, minus the monorepo's own and the excluded.
+        assert.ok(fs.existsSync(path.join(out, 'resources/js/app.ts')));
+        assert.ok(!fs.existsSync(path.join(out, 'untracked.txt')));
+        assert.ok(!fs.existsSync(path.join(out, 'resources/js/e2e.ts')));
+        assert.ok(!fs.existsSync(path.join(out, 'kits')));
+        assert.ok(!fs.existsSync(path.join(out, 'packages')));
+        assert.ok(fs.lstatSync(path.join(out, 'link.md')).isSymbolicLink());
+
+        // Inlined, with imports rewritten.
+        assert.ok(fs.existsSync(path.join(out, 'resources/js/lib/utils.ts')));
+        assert.equal(
+            read(out, 'resources/js/components/ui/button.tsx'),
+            "import { cn } from '../../lib/utils';\nexport const Button = cn;\n",
+        );
+        assert.equal(
+            read(out, 'resources/js/app.ts'),
+            [
+                "import { Button } from '@/components/ui/button';",
+                "export { cn } from '@/lib/utils';",
+                'export const load = (name: string) => import(`@/components/ui/${name}`);',
+                '',
+            ].join('\n'),
+        );
+
+        // Copied, patched and prepended.
+        assert.equal(read(out, 'config/cors.php'), '<?php return [];\n');
+
+        const composer = JSON.parse(read(out, 'composer.json'));
+        assert.equal(composer.name, 'fixture/starter-demo');
+        assert.deepEqual(composer.require, { php: '^8.5' });
+
+        const pkg = JSON.parse(read(out, 'package.json'));
+        assert.equal(pkg.workspaces, undefined);
+        assert.deepEqual(pkg.dependencies, {
+            clsx: '^2.1.1',
+            react: '^19.0.0',
+        });
+        assert.deepEqual(pkg.scripts, { dev: 'vite' });
+
+        assert.equal(
+            read(out, '.env.example'),
+            'APP_URL=http://localhost\nDB_CONNECTION=sqlite\n',
+        );
+        assert.equal(read(out, 'README.md'), '# Demo kit\n\n## The app\n');
+    });
+
+    void test('refuses a file that still names a workspace package', () => {
+        write(
+            'resources/css/app.css',
+            '@import url(@fixture/ui/styles.css);\n',
+        );
+        track();
+
+        try {
+            assert.throws(
+                () => exportTo(path.join(tmp, 'leftover')),
+                (error) =>
+                    error instanceof ExportError &&
+                    error.message.includes(
+                        'resources/css/app.css (@fixture/ui)',
+                    ),
+            );
+        } finally {
+            execFileSync(
+                'git',
+                ['rm', '-q', '--cached', 'resources/css/app.css'],
+                {
+                    cwd: root,
+                },
+            );
+            fs.rmSync(path.join(root, 'resources/css'), { recursive: true });
+        }
+    });
+
+    void test('only writes outside the repository', () => {
+        assert.throws(
+            () => exportTo(path.join(root, 'build')),
+            /outside the repository/,
+        );
+        assert.throws(() => exportTo(tmp), /outside the repository/);
+    });
+
+    void test('only empties an earlier export with --force', () => {
+        const other = path.join(tmp, 'other');
+        fs.mkdirSync(other);
+        fs.writeFileSync(path.join(other, 'keep.txt'), 'mine\n');
+
+        assert.throws(() => exportTo(other), /not empty/);
+        assert.throws(
+            () => exportTo(other, { force: true }),
+            /doesn't look like an earlier export/,
+        );
+        assert.ok(fs.existsSync(path.join(other, 'keep.txt')));
+
+        const out = path.join(tmp, 'again');
+        exportTo(out);
+        fs.writeFileSync(path.join(out, 'stale.txt'), 'old\n');
+        exportTo(out, { force: true });
+        assert.ok(!fs.existsSync(path.join(out, 'stale.txt')));
+    });
+
+    void test('refuses a kit name that is not a plain directory name', () => {
+        assert.throws(
+            () => exportTo(path.join(tmp, 'bad'), { kit: '../demo' }),
+            /no kit called/,
+        );
     });
 });

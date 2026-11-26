@@ -3,7 +3,7 @@
 The same Laravel app serves two kinds of starter kit:
 
 - `inertia-react`: the React app in `resources/js`, which Laravel serves. This is the default.
-- The headless kits, `kits/tanstack-start` and `kits/nuxt`: a frontend Laravel doesn't serve, calling Laravel with `fetch` and the browser's session cookie.
+- Headless kits, such as a TanStack Start or Nuxt app: a frontend Laravel doesn't serve, calling Laravel with `fetch` and the browser's session cookie.
 
 This page is what the headless kits are built from: how to switch the backend over, how to call it, and every endpoint with its JSON. Keyring's own guide to this setup is [Headless Frontends](https://github.com/keyringphp/keyring/blob/main/docs/headless.md). Read its [One Origin](https://github.com/keyringphp/keyring/blob/main/docs/headless.md#one-origin), [Pages as JSON](https://github.com/keyringphp/keyring/blob/main/docs/headless.md#pages-as-json) and [Where Each Answer Goes](https://github.com/keyringphp/keyring/blob/main/docs/headless.md#where-each-answer-goes) sections alongside this one.
 
@@ -39,15 +39,18 @@ Headless mode needs Keyring 0.4 or later (`keyring/keyring`), and the headless k
 
 The headless kits use Keyring's "one origin" layout. The frontend's server is the only thing the browser talks to, and it passes everything under `/backend` on to Laravel:
 
-| The Browser Asks For                    | Served By                          |
-| --------------------------------------- | ---------------------------------- |
-| `https://example.com/dashboard`         | the frontend, its `dashboard` page |
-| `https://example.com/login`             | the frontend, its `login` page     |
-| `https://example.com/backend/dashboard` | Laravel, `/dashboard`, as JSON     |
-| `https://example.com/backend/login`     | Laravel, `/login`, as JSON         |
-| `https://example.com/backend/api/me`    | Laravel, `/api/me`                 |
+| The Browser Asks For                                | Served By                                 |
+| --------------------------------------------------- | ----------------------------------------- |
+| `https://example.com/dashboard`                     | the frontend, its `dashboard` page        |
+| `https://example.com/login`                         | the frontend, its `login` page            |
+| `https://example.com/backend/dashboard`             | Laravel, `/dashboard`, as JSON            |
+| `https://example.com/backend/login`                 | Laravel, `/login`, as JSON                |
+| `https://example.com/backend/api/me`                | Laravel, `/api/me`                        |
+| `https://example.com/.well-known/passkey-endpoints` | Laravel, `/.well-known/passkey-endpoints` |
 
-The proxy strips `/backend` and sets `X-Forwarded-For` (the address it saw, never one the browser sent), `X-Forwarded-Host`, `X-Forwarded-Proto` and `X-Forwarded-Prefix: /backend`. Keyring's guide has a Nitro example. Never pass the frontend's own paths, such as `/login` or `/reset-password/{token}`, on to Laravel: in headless mode Laravel answers a page visit with a `404`.
+The proxy strips `/backend` and sets `X-Forwarded-For` (the address it saw, never one the browser sent), `X-Forwarded-Host` (the browser's `Host`, port included, such as `localhost:3000`), `X-Forwarded-Proto` and `X-Forwarded-Prefix: /backend`. Laravel believes those four from the proxy and nothing else: `X-Forwarded-Port` is ignored, so a frontend on a port other than 80 or 443 needs the port in `X-Forwarded-Host`, or the URLs in Keyring's answers leave it out. Keyring's guide has a Nitro example. Never pass the frontend's own paths, such as `/login` or `/reset-password/{token}`, on to Laravel: in headless mode Laravel answers a page visit with a `404`.
+
+One path outside `/backend` goes to Laravel too: `/.well-known/passkey-endpoints`, where password managers look up the page for adding and managing passkeys. Pass it on as it is, without stripping or adding anything. Laravel answers it with the frontend's security page, `{FRONTEND_URL}/settings/security`. It's a well-known URL, so it stays at the origin's root even when the frontend is [under a path](#a-frontend-under-a-path).
 
 Every request is same-origin, so there's no CORS: `config/cors.php` allows no other origin, so no other site can read `/api/me` or any other answer with the user's cookies. `SESSION_DOMAIN` stays empty, and passkeys need no settings: the relying party is `APP_URL`'s host, which is the frontend's.
 
@@ -85,7 +88,7 @@ Nothing else changes. In particular, there's no Sanctum: see [Calling Laravel](#
 | `/.well-known/passkey-endpoints` | Laravel's security page          | `{FRONTEND_URL}/settings/security`                   |
 | `GET /settings`                  | redirects to `/settings/profile` | `404`: the frontend sends `/settings` on itself      |
 
-And Laravel stops rendering pages. The app's pages and Keyring's answer JSON requests with `{"page": ..., "props": ...}`, and anything else with a `404`.
+And Laravel stops rendering pages. The app's pages and Keyring's answer JSON requests with `{"page": ..., "props": ...}`. A request that isn't JSON is still sent on first where anyone would be: a guest's gets a `302` to `/login`, and a held user's a `302` to `{FRONTEND_URL}/settings/security`. Any other request that isn't JSON, an Inertia visit included, gets a `404`.
 
 While a user is held, to add a second factor or to choose a new password, Keyring only lets through its own routes it needs for that, the routes listed in `enrollment_except` or `password_change_except`, and the route whose path is the path of `enrollment_url` or `password_change_url`. In headless mode those URLs are the frontend's, so the frontend's security page has to be at `{FRONTEND_URL}/settings/security`, where Keyring sends the user. The JSON that page loads from Laravel is let through by its route name, `security.edit`, along with `GET /api/me`. Both only read, and the security page is the one an Inertia user is held on anyway. Nothing else of the app's is let through during a password hold: Keyring warns that anything listed stays open to whoever has the compromised password.
 
@@ -132,6 +135,8 @@ Paths are Laravel's: the browser adds `/backend`.
 ### GET /api/me
 
 The props every Inertia page gets as shared props, for the frontend's layout. Guests get it too, with `auth.user` null. It's let through while the user is held, to add a second factor or to change their password. It never has the flashed status or alerts: see [Statuses and Alerts](#statuses-and-alerts).
+
+When Keyring ends the session (revoked, timed out, signed out elsewhere), the next call answers the `401` `signed-out` from [Answers Every Route Can Give](#answers-every-route-can-give) once, and the ones after it `200` as a guest. A layout loader that calls `/api/me` has to handle that `401` too: treat it as signed out, and send the user to the login page with its message if they were on a page that needs a session.
 
 ```json
 {
@@ -289,7 +294,7 @@ And the dashboard has `demoSettings`:
         ],
         "activity": [
             {
-                "id": 1,
+                "id": "01m8...",
                 "type": "signed_in",
                 "severity": "info",
                 "factor": null,
@@ -306,7 +311,7 @@ And the dashboard has `demoSettings`:
 }
 ```
 
-Each authenticator is what its factor's `present()` gives, plus `isDefault`: passkeys and security keys add their own keys, and recovery codes add `remaining` and `replace`. `sessions[].id` is the handle for `DELETE /user/sessions/{id}`, never the session's own ID. `activity[].meta` only has `factors`, `name`, `count`, `remaining`, `reason`, `reasons` and `resource`, when the entry has them. `enrollable` lists the factors the user can add. `assurance` is `AAL1`, `AAL2` or `AAL3`. Keyring has `GET /user/devices` and `GET /user/sessions` too, for refreshing those lists after a change without reloading the page, but no route lists sign-in methods or activity: reload the page for those.
+Each authenticator is what its factor's `present()` gives, plus `isDefault`: passkeys and security keys add their own keys, and recovery codes add `remaining` and `replace`. `sessions[].id` is the handle for `DELETE /user/sessions/{id}`, never the session's own ID. `activity[].id` is a ULID string. `activity[].meta` only has `factors`, `name`, `count`, `remaining`, `reason`, `reasons` and `resource`, when the entry has them, and an entry with none of them has `"meta": []`, an empty array rather than `{}`. `enrollable` lists the factors the user can add. `assurance` is `AAL1`, `AAL2` or `AAL3`. Keyring has `GET /user/devices` and `GET /user/sessions` too, for refreshing those lists after a change without reloading the page, but no route lists sign-in methods or activity: reload the page for those.
 
 <!-- @monorepo-only:start -->
 
@@ -314,7 +319,7 @@ In this repository `enrollable` has `email-code` too, which the demo registers.
 
 <!-- @monorepo-only:end -->
 
-**`GET /settings/appearance`**, page `settings/appearance`. Signed in and verified. No props: the theme is kept in the browser, so the frontend's appearance page only needs this to check the user may see it.
+**`GET /settings/appearance`**, page `settings/appearance`. Signed in, verified, with a second factor. No props: the theme is kept in the browser, so the frontend's appearance page only needs this to check the user may see it.
 
 ### Writes
 
@@ -326,7 +331,7 @@ In this repository `enrollable` has `email-code` too, which the demo registers.
 
 A bad name is a `422` on `name`. The email address only changes through Keyring's `POST /user/email`.
 
-**`DELETE /settings/profile`**, signed in, verified, with a verification in the last 15 minutes (`423` otherwise). Deletes the account and its sign-in methods, devices and sessions, and signs out. Answers `204`. Go to the front page, and clear anything the frontend kept.
+**`DELETE /settings/profile`**, signed in, verified, with a second factor and a verification in the last 15 minutes (`423` otherwise). Deletes the account and its sign-in methods, devices and sessions, and signs out. Answers `204`. Go to the front page, and clear anything the frontend kept.
 
 <!-- @monorepo-only:start -->
 
@@ -370,15 +375,17 @@ The Inertia app's toast after saving the profile is flashed with `Inertia::flash
 
 `FRONTEND_URL` may have a path of its own, such as `https://example.com/app`, when the frontend's pages are under it. A trailing `/` is dropped. Then:
 
-- `home`, `enrollment_url` and `password_change_url` are `https://example.com/app/dashboard` and `https://example.com/app/settings/security`, and so is `/.well-known/passkey-endpoints`.
+- `home`, `enrollment_url` and `password_change_url` are `https://example.com/app/dashboard` and `https://example.com/app/settings/security`, and `/.well-known/passkey-endpoints` answers with the security page there. The proxy still passes that one on from the origin's root, `https://example.com/.well-known/passkey-endpoints`, not from under `/app`.
 - Emailed links start at `https://example.com/app`, at Keyring's paths: `https://example.com/app/reset-password/{token}`. A signed link is signed over Keyring's path and query, without `/app`, so the frontend leaves `/app` off the path it sends on to Laravel, as it leaves off `/backend`.
 - The holds still let the security page's JSON and `/api/me` through, by route name, although Laravel's `/settings/security` isn't the frontend's `/app/settings/security`.
 
 Keep `APP_URL` the origin, `https://example.com`, since the passkey relying party and origin come from it. The proxy's `X-Forwarded-Prefix` is whatever Laravel is under, such as `/app/backend`.
 
+Only put the frontend under a path on an origin you fully control. The session cookie and the CSRF check go by the origin, not the path: anything else on `https://example.com`, such as another app under `/blog`, gets the user's session cookie with its requests to Laravel, and its writes pass as same-origin.
+
 ## What Doesn't Work Headless
 
-- **Coming back after signing in or confirming.** Keyring only remembers pages Laravel served. Keep the page the user was going to in the frontend, in `?redirect=`, and only follow a path that starts with a single `/`.
+- **Coming back after signing in, confirming or enrolling.** Keyring only remembers pages Laravel served, and its JSON answers have no `continue` to go back to after enrolling. Keep the page the user was going to in the frontend, in `?redirect=`, and only follow a path that starts with a single `/`.
 - **`GET /settings`.** It's a `404` in headless mode: the frontend sends its own `/settings` on to its profile page.
 
 <!-- @monorepo-only:start -->

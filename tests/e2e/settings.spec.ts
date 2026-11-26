@@ -1,5 +1,11 @@
 import { expect, type Page, test } from '@playwright/test';
-import { createUser, signInWithTwoFactors, type TestUser } from './helpers';
+import {
+    ageVerifications,
+    createUser,
+    sentToLogin,
+    signInWithTwoFactors,
+    type TestUser,
+} from './helpers';
 
 /**
  * Sign in and reach Settings the way a person does: one full page load (the
@@ -65,4 +71,43 @@ test('starts an email change, and cancels it', async ({ page }) => {
     ).toBeVisible();
     await expect(page.getByLabel('New email address')).toBeVisible();
     await expect(page).toHaveURL(/\/settings\/profile/);
+});
+
+/**
+ * Deleting the account needs a verification from the last 15 minutes. An
+ * hour after signing in, it asks for one first (a 423), and comes back to
+ * the profile page to delete.
+ */
+test('deletes the account, once it has confirmed it is them', async ({
+    page,
+}) => {
+    const user = createUser({ twoFactor: true });
+    await signInAndOpenSettings(page, user);
+    ageVerifications(user);
+
+    async function deleteAccount() {
+        await page.getByRole('button', { name: 'Delete account' }).click();
+        await page
+            .getByRole('dialog')
+            .getByRole('button', { name: 'Delete account' })
+            .click();
+    }
+
+    await deleteAccount();
+
+    await expect(page).toHaveURL(/\/confirm/);
+    await page.getByRole('button', { name: 'Try another way' }).click();
+    await page.getByRole('button', { name: /Recovery codes/ }).click();
+    await page.getByLabel('Recovery code').fill(user.recoveryCodes[0]);
+    await page.getByRole('button', { name: 'Verify' }).click();
+    // A recovery code isn't the strongest proof, so the password too.
+    await page.getByLabel('Password', { exact: true }).fill(user.password);
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    await expect(page).toHaveURL(/\/settings\/profile/);
+    await deleteAccount();
+
+    await expect(page).toHaveURL(/\/$/);
+    await page.goto('/dashboard');
+    await expect(page).toHaveURL(sentToLogin);
 });

@@ -98,6 +98,22 @@ export function requirePasswordChange(user: TestUser): void {
     );
 }
 
+/**
+ * Move every verification the user's sessions hold an hour back, as if they
+ * signed in an hour ago: a route that needs a fresh one (step-up) now asks
+ * for it again. The test app keeps sessions in its database, as JSON.
+ */
+export function ageVerifications(user: TestUser): void {
+    php(
+        `$id = App\\Models\\User::where('email', '${user.email}')->sole()->id;` +
+            `foreach (DB::table('sessions')->where('user_id', $id)->get() as $row) {` +
+            `$data = json_decode(base64_decode($row->payload), true);` +
+            `foreach ($data['keyring']['verified'] ?? [] as $key => $verification) { $data['keyring']['verified'][$key]['at'] -= 3600; }` +
+            `DB::table('sessions')->where('id', $row->id)->update(['payload' => base64_encode(json_encode($data))]);` +
+            `}`,
+    );
+}
+
 const LOG = 'storage/logs/laravel.log';
 
 /**

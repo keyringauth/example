@@ -28,7 +28,9 @@ jobs:
 
             # Each kit's repository comes from its kit.json, and the deploy key
             # for it from a secret named after the kit:
-            # inertia-react -> STARTER_INERTIA_REACT_DEPLOY_KEY.
+            # inertia-react -> STARTER_INERTIA_REACT_DEPLOY_KEY. Names and
+            # repositories are checked here, since later jobs put them in paths
+            # and commands.
             - id: list
               run: |
                   node -e '
@@ -37,7 +39,16 @@ jobs:
                       .filter((name) => fs.existsSync(`kits/${name}/kit.json`))
                       .sort()
                       .map((name) => {
+                        if (!/^[a-z0-9-]+$/.test(name)) {
+                          throw new Error(`kits/${name}: kit names are lowercase letters, digits and dashes`);
+                        }
                         const kit = JSON.parse(fs.readFileSync(`kits/${name}/kit.json`, "utf8"));
+                        if (kit.name !== name) {
+                          throw new Error(`kits/${name}/kit.json says its name is ${kit.name}`);
+                        }
+                        if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(kit.repository ?? "")) {
+                          throw new Error(`kits/${name}/kit.json needs a repository, like owner/name`);
+                        }
                         return {
                           name,
                           repository: kit.repository,
@@ -85,6 +96,7 @@ jobs:
             matrix:
                 kit: ${{ fromJSON(needs.list.outputs.kits) }}
         env:
+            KIT: ${{ matrix.kit.name }}
             EXPORT: ${{ github.workspace }}/../starter-${{ matrix.kit.name }}
         steps:
             - uses: actions/checkout@v5
@@ -104,7 +116,7 @@ jobs:
 
             - name: Export
               run: |
-                  node bin/export-kit.mjs "${{ matrix.kit.name }}" "$EXPORT"
+                  node bin/export-kit.mjs "$KIT" "$EXPORT"
                   tar -czf "$RUNNER_TEMP/export.tgz" -C "$EXPORT" .
 
             - uses: actions/upload-artifact@v4
@@ -135,32 +147,45 @@ jobs:
     release:
         name: Release (${{ matrix.kit.name }})
         needs: [list, monorepo, kit]
-        if: github.event_name == 'release' && github.event.action == 'published'
+        if: >-
+            github.event_name == 'release' &&
+            github.event.action == 'published' &&
+            !github.event.release.prerelease
         runs-on: ubuntu-latest
+        # The deploy keys are secrets of this environment, which only tags
+        # may deploy to (see the README's "CI and releases").
+        environment: release
         strategy:
             fail-fast: false
             matrix:
                 kit: ${{ fromJSON(needs.list.outputs.kits) }}
+        env:
+            KIT: ${{ matrix.kit.name }}
+            REPOSITORY: ${{ matrix.kit.repository }}
+            SECRET: ${{ matrix.kit.secret }}
         steps:
-            # Skipped, not failed, until the kit's repository and its deploy
-            # key (with write access) are set up.
+            # Skipped only while the kit's repository doesn't exist yet. Once
+            # it does, a missing key or a failed check fails the release.
             - name: Check the target
               id: target
               env:
                   DEPLOY_KEY: ${{ secrets[matrix.kit.secret] }}
                   GH_TOKEN: ${{ github.token }}
-                  REPOSITORY: ${{ matrix.kit.repository }}
-                  SECRET: ${{ matrix.kit.secret }}
               run: |
-                  if [ -z "$REPOSITORY" ]; then
-                      echo "::notice::kits/${{ matrix.kit.name }}/kit.json has no repository, so nothing is pushed."
+                  status=$(curl -sS -o /dev/null -w '%{http_code}' \
+                      -H "Authorization: Bearer $GH_TOKEN" \
+                      -H 'Accept: application/vnd.github+json' \
+                      "https://api.github.com/repos/$REPOSITORY")
+
+                  if [ "$status" = 404 ]; then
+                      echo "::notice::$REPOSITORY doesn't exist yet (or isn't public), so $KIT isn't released."
                       echo "skip=true" >> "$GITHUB_OUTPUT"
+                  elif [ "$status" != 200 ]; then
+                      echo "::error::Checking $REPOSITORY returned HTTP $status."
+                      exit 1
                   elif [ -z "$DEPLOY_KEY" ]; then
-                      echo "::notice::There's no $SECRET secret, so $REPOSITORY is skipped."
-                      echo "skip=true" >> "$GITHUB_OUTPUT"
-                  elif ! gh api "repos/$REPOSITORY" --silent 2>/dev/null; then
-                      echo "::notice::$REPOSITORY doesn't exist (or isn't public), so it's skipped."
-                      echo "skip=true" >> "$GITHUB_OUTPUT"
+                      echo "::error::$REPOSITORY exists, but the release environment has no $SECRET secret."
+                      exit 1
                   else
                       echo "skip=false" >> "$GITHUB_OUTPUT"
                   fi
@@ -175,7 +200,6 @@ jobs:
               if: steps.target.outputs.skip == 'false'
               env:
                   DEPLOY_KEY: ${{ secrets[matrix.kit.secret] }}
-                  REPOSITORY: ${{ matrix.kit.repository }}
                   TAG: ${{ github.event.release.tag_name }}
                   SOURCE: ${{ github.repository }}@${{ github.sha }}
               run: |
@@ -196,10 +220,24 @@ jobs:
                   git checkout -B main
                   find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
                   tar -xzf "$RUNNER_TEMP/export.tgz" -C .
+                  git add -A
+
+                  # A re-run: the tag is there already. Fine if it holds these
+                  # exact files, an error if it holds anything else.
+                  if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
+                      git fetch --depth 1 origin "refs/tags/$TAG:refs/tags/$TAG"
+
+                      if [ "$(git rev-parse "refs/tags/$TAG^{tree}")" = "$(git write-tree)" ]; then
+                          echo "$TAG is already on $REPOSITORY with these files."
+                          exit 0
+                      fi
+
+                      echo "::error::$TAG is already on $REPOSITORY with different files."
+                      exit 1
+                  fi
 
                   git config user.name 'github-actions[bot]'
                   git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-                  git add -A
 
                   if git diff --cached --quiet; then
                       echo "Nothing changed since the last release."

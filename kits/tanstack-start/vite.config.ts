@@ -29,7 +29,12 @@ function keyringPackage(): string[] {
 }
 
 export default defineConfig({
-    plugins: [tanstackStart(), react(), tailwindcss()],
+    plugins: [
+        // Tests sit beside the routes they cover, and aren't routes.
+        tanstackStart({ router: { routeFileIgnorePattern: '\\.test\\.' } }),
+        react(),
+        tailwindcss(),
+    ],
     resolve: {
         alias: [
             { find: '@', replacement: resolve(root, 'src') },

@@ -43,6 +43,10 @@ export default defineConfig({
             ],
         },
     },
+    // `npm test` runs the tests next to the pages, in resources/js.
+    test: {
+        include: ['resources/js/**/*.test.{ts,tsx}'],
+    },
     lint: {
         ignorePatterns: [
             'vendor/**',

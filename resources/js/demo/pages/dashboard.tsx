@@ -222,5 +222,3 @@ export default function DemoDashboard() {
         </Dashboard>
     );
 }
-
-DemoDashboard.layout = Dashboard.layout;

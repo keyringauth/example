@@ -264,6 +264,8 @@ npm run emails:dev     # Maizzle's preview server, with hot reload
 npm run emails:images  # redraw the logo and icons after changing the list
 ```
 
+`emails:images` draws them in Chromium with Playwright, so it needs `npx playwright install chromium` once.
+
 The templates are Vue files with Tailwind classes. Maizzle inlines the CSS and writes each one out as two Blade views, HTML and plain text, which are committed so the app runs without a build. Anything that changes per email is a Blade variable wrapped in `<Raw>`, which Maizzle passes through untouched:
 
 ```vue

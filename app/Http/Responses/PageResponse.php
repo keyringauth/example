@@ -19,6 +19,9 @@ use Symfony\Component\HttpFoundation\Response;
  *
  *     {"page": "settings/profile", "props": {...}}
  *
+ * The JSON is sent with Cache-Control: no-store, private, as Keyring sends
+ * its own pages, since the props are the signed-in user's.
+ *
  * In headless mode Laravel renders no pages, so anything but JSON is a 404.
  */
 final readonly class PageResponse implements Responsable
@@ -45,7 +48,9 @@ final readonly class PageResponse implements Responsable
     public function toResponse($request): Response
     {
         if (Frontend::wantsJson($request)) {
-            return new JsonResponse(['page' => $this->page, 'props' => (object) $this->props]);
+            return new JsonResponse(['page' => $this->page, 'props' => (object) $this->props], headers: [
+                'Cache-Control' => 'no-store, private',
+            ]);
         }
 
         abort_if(Frontend::headless(), 404);

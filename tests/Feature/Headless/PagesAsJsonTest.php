@@ -43,6 +43,18 @@ class PagesAsJsonTest extends TestCase
             ->assertJson(fn (AssertableJson $json) => $json->where('page', 'dashboard')->has('props'));
     }
 
+    public function test_the_appearance_page_has_no_props()
+    {
+        $this->actingAs(User::factory()->withSecondFactor()->create())
+            ->getJson(route('appearance.edit'))
+            ->assertOk()
+            ->assertExactJson(['page' => 'settings/appearance', 'props' => []]);
+
+        $this->get(route('appearance.edit'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('settings/appearance'));
+    }
+
     public function test_the_profile_page_has_the_pending_email_change()
     {
         $user = User::factory()->withSecondFactor()->create();

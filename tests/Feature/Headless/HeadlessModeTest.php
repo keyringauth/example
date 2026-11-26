@@ -69,6 +69,60 @@ class HeadlessModeTest extends TestCase
         $this->getJson(route('dashboard'))->assertOk()->assertJsonPath('page', 'dashboard');
     }
 
+    /**
+     * The props are the signed-in user's, so nothing may keep them, as
+     * Keyring keeps nothing of its own pages.
+     */
+    public function test_the_apps_pages_and_api_me_are_never_cached()
+    {
+        $this->getJson(route('home'))->assertHeader('Cache-Control', 'no-store, private');
+        $this->getJson(route('api.me'))->assertHeader('Cache-Control', 'no-store, private');
+
+        $this->actingAs(User::factory()->withSecondFactor()->create());
+
+        $this->getJson(route('dashboard'))->assertHeader('Cache-Control', 'no-store, private');
+        $this->getJson(route('profile.edit'))->assertHeader('Cache-Control', 'no-store, private');
+        $this->getJson(route('api.me'))->assertHeader('Cache-Control', 'no-store, private');
+        $this->getJson(route('login'))->assertHeader('Cache-Control', 'no-store, private');
+    }
+
+    /**
+     * The appearance page has no props, since the theme is kept in the
+     * browser, but it answers like every other page. /settings is the
+     * Inertia app's redirect, which a headless frontend does itself.
+     */
+    public function test_the_appearance_page_answers_json_and_settings_has_no_redirect()
+    {
+        $this->actingAs(User::factory()->withSecondFactor()->create());
+
+        $this->get(route('appearance.edit'))->assertNotFound();
+        $this->getJson(route('appearance.edit'))
+            ->assertOk()
+            ->assertExactJson(['page' => 'settings/appearance', 'props' => []]);
+
+        $this->get('/settings')->assertNotFound();
+        $this->getJson('/settings')->assertNotFound();
+    }
+
+    /**
+     * Laravel's default CORS config answers api/* for any origin. No other
+     * origin may read /api/me, since it says who's signed in.
+     */
+    public function test_no_other_origin_may_read_api_me()
+    {
+        $this->actingAs(User::factory()->withSecondFactor()->create());
+
+        $this->withHeader('Origin', 'https://elsewhere.example')
+            ->getJson(route('api.me'))
+            ->assertOk()
+            ->assertHeaderMissing('Access-Control-Allow-Origin')
+            ->assertHeaderMissing('Access-Control-Allow-Credentials');
+
+        $this->withHeaders(['Origin' => 'https://elsewhere.example', 'Access-Control-Request-Method' => 'GET'])
+            ->options(route('api.me'))
+            ->assertHeaderMissing('Access-Control-Allow-Origin');
+    }
+
     public function test_keyrings_pages_only_answer_json()
     {
         $this->get(route('login'))->assertNotFound();

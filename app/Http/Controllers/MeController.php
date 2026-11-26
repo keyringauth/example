@@ -16,9 +16,14 @@ class MeController extends Controller
      * rest of HandleInertiaRequests::sharedProps(). Guests get it too, for
      * the sign-in pages. Flashed statuses and alerts aren't here: Keyring
      * answers a JSON request with them in the body.
+     *
+     * It says who's signed in, so it's never cached, as Keyring's pages
+     * aren't.
      */
     public function __invoke(Request $request, HandleInertiaRequests $inertia): JsonResponse
     {
-        return new JsonResponse(array_map(value(...), $inertia->sharedProps($request)));
+        return new JsonResponse(array_map(value(...), $inertia->sharedProps($request)), headers: [
+            'Cache-Control' => 'no-store, private',
+        ]);
     }
 }

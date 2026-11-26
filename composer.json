@@ -88,6 +88,7 @@
             "@php -r \"file_exists('.env') || copy('.env.example', '.env');\""
         ],
         "post-create-project-cmd": [
+            "@php -r \"getenv('LARAVEL_INSTALLER_DEFER_HOOKS') || file_put_contents('.env', preg_replace('~^APP_URL=http://localhost$~m', 'APP_URL=http://localhost:8000', file_get_contents('.env')));\"",
             "@php artisan key:generate --ansi",
             "@php -r \"file_exists('database/database.sqlite') || touch('database/database.sqlite');\"",
             "@php artisan migrate --graceful --ansi"

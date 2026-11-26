@@ -22,3 +22,5 @@ composer dev
 ```
 
 Either way you get a `.env` with an app key and a migrated SQLite database. To add the [demo accounts](#demo-accounts), run `php artisan db:seed`. Their password is published, so keep them out of anything real.
+
+`APP_URL` in `.env` has to be the address you open the app at: Keyring builds the passkey origin and every emailed link from it. `laravel new my-app` sets it (to `http://my-app.test` under Herd or Valet, `http://localhost:8000` otherwise), and `composer create-project` sets `http://localhost:8000`, where `composer dev` serves. After `laravel new .`, or to serve the app anywhere else, set it yourself.

@@ -98,6 +98,7 @@
             "emails:images": null
         },
         "devDependencies": {
+            "@babel/core": null,
             "@playwright/test": null,
             "@maizzle/framework": null,
             "playwright": null

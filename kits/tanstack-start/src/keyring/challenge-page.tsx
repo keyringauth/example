@@ -22,7 +22,7 @@ import { Spinner } from '@keyringjs/ui-react/spinner';
 import { cn } from '@keyringjs/ui-react/utils';
 import { codeLength, factors } from '@keyringjs/ui-react/keyring/factors';
 import { useKeyringNavigate } from '@/keyring/navigate';
-import AuthLayout from '@/layouts/auth-layout';
+import AuthLayout from '@keyringjs/ui-react/layouts/auth-layout';
 
 const factorLabels: Record<string, string> = {
     password: 'Password',

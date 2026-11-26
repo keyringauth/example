@@ -28,10 +28,21 @@ function keyringPackage(): string[] {
 export default defineConfig({
     plugins: [tanstackStart(), react(), tailwindcss()],
     resolve: {
-        alias: { '@': resolve(root, 'src') },
-        // One React, whichever package imports it (a linked Keyring brings
-        // its own node_modules).
-        dedupe: ['react', 'react-dom'],
+        alias: [
+            { find: '@', replacement: resolve(root, 'src') },
+            // The shared components (packages/ui-react) import Keyring's
+            // helpers from its Inertia entry, as the Inertia app does. Here
+            // that's src/keyring/client.ts: the headless entry, which has
+            // the same helpers.
+            {
+                find: /^@keyringjs\/keyring\/react$/,
+                replacement: resolve(root, 'src/keyring/client.ts'),
+            },
+        ],
+        // One React, and one Keyring, whichever package imports them (a
+        // linked Keyring brings its own node_modules, and the Inertia app's
+        // older Keyring is the one beside the shared components).
+        dedupe: ['react', 'react-dom', '@keyringjs/keyring'],
     },
     server: {
         port: 3765,

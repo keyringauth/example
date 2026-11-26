@@ -5,7 +5,7 @@ import {
     useMatches,
 } from '@tanstack/react-router';
 import { setNotice } from '@/keyring/notices';
-import AppLayout from '@/layouts/app-layout';
+import AppLayout from '@keyringjs/ui-react/layouts/app-layout';
 
 /**
  * The pages that need a session. A guest goes to the login page, which

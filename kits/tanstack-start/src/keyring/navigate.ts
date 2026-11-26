@@ -7,7 +7,7 @@ import { redirect, useRouter } from '@tanstack/react-router';
 import { isEmailedLink } from '@/lib/emailed-links';
 import type { LaravelAnswer } from '@/lib/laravel';
 import { localPath } from '@/lib/local-path';
-import { rememberAlerts, setNotice } from './notices';
+import { rememberAlerts, setIntended, setNotice } from './notices';
 
 /**
  * This frontend's route for each of Keyring's pages. Laravel's routes have
@@ -113,9 +113,26 @@ function comeBackTo(
  * Keep what an answer says for the page it sends the user to: a status's
  * message ("check your email", "you've been signed out"), why a hold
  * sends the user to Settings → Security, the reason a sign in ran out, and
- * a sign in's "was this you?" alerts.
+ * a sign in's "was this you?" alerts. A hold also keeps `here`, the page it
+ * kept the user from, for Security to carry on to (keyring/client.ts).
  */
-export async function carryOver(to: Destination): Promise<void> {
+export async function carryOver(to: Destination, here?: string): Promise<void> {
+    if (
+        here !== undefined &&
+        to.httpStatus === 403 &&
+        holds.includes(to.status ?? '')
+    ) {
+        const path = localPath(here);
+
+        if (
+            path !== undefined &&
+            !isEmailedLink(path.split('?')[0]) &&
+            path.split('?')[0] !== '/settings/security'
+        ) {
+            await setIntended(path);
+        }
+    }
+
     if (to.status === 'authenticated') {
         rememberAlerts(to.answer.alerts);
 
@@ -149,9 +166,10 @@ export function useKeyringNavigate() {
     const router = useRouter();
 
     return async (to: Destination) => {
-        const target = targetFor(to, router.state.location.href);
+        const here = router.state.location.href;
+        const target = targetFor(to, here);
 
-        await carryOver(to);
+        await carryOver(to, here);
 
         if (target !== null) {
             // Full paths, a query string included, so `href` rather than `to`.
@@ -198,7 +216,7 @@ export async function follow(
         );
     }
 
-    await carryOver(to);
+    await carryOver(to, here);
 
     throw redirect({ href: target });
 }

@@ -8,7 +8,7 @@ import { Label } from '@keyringjs/ui-react/label';
 import { Spinner } from '@keyringjs/ui-react/spinner';
 import { emailedLink } from '@/keyring/emailed-link';
 import { useKeyringNavigate } from '@/keyring/navigate';
-import AuthLayout from '@/layouts/auth-layout';
+import AuthLayout from '@keyringjs/ui-react/layouts/auth-layout';
 import { title } from '@/lib/title';
 
 /**

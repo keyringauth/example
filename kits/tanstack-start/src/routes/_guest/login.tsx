@@ -14,10 +14,10 @@ import { Checkbox } from '@keyringjs/ui-react/checkbox';
 import { Input } from '@keyringjs/ui-react/input';
 import { Label } from '@keyringjs/ui-react/label';
 import { Spinner } from '@keyringjs/ui-react/spinner';
-import TextLink from '@/components/text-link';
+import TextLink from '@keyringjs/ui-react/components/text-link';
 import { follow, useKeyringNavigate } from '@/keyring/navigate';
 import { useNotice } from '@/keyring/notices';
-import AuthLayout from '@/layouts/auth-layout';
+import AuthLayout from '@keyringjs/ui-react/layouts/auth-layout';
 import { laravelGet, pageProps } from '@/lib/laravel';
 import { title } from '@/lib/title';
 
@@ -107,7 +107,7 @@ function Login() {
                             <Label htmlFor="password">Password</Label>
                             {canResetPassword && (
                                 <TextLink
-                                    to="/forgot-password"
+                                    href="/forgot-password"
                                     className="ml-auto text-[13px]"
                                     tabIndex={5}
                                 >
@@ -177,7 +177,7 @@ function Login() {
                 {canRegister && (
                     <div className="text-center text-sm text-muted-foreground">
                         Don't have an account?{' '}
-                        <TextLink to="/register" tabIndex={5}>
+                        <TextLink href="/register" tabIndex={5}>
                             Sign up
                         </TextLink>
                     </div>

@@ -11,6 +11,10 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
  *   out. Kept in a short-lived cookie, so it survives a redirect from the
  *   server as well as one in the browser, and shown once by the page that
  *   reads it.
+ * - the page a hold kept the user from: Keyring's `continue`, which it
+ *   only gives a page it served, so this frontend keeps it itself, in a
+ *   cookie for the browser's session, as Laravel keeps the intended URL in
+ *   its session. Taken once a second factor gets the user in.
  * - the "was this you?" alerts of a sign in, from the answer that
  *   completed it (`to.answer.alerts`). Only ever in the browser, since sign
  *   ins are, so kept in memory until a page shows them, or the user signs
@@ -115,6 +119,57 @@ export function useNotice(): Notice | null {
     return notice;
 }
 
+/** The intended page's cookie, named like the notice's. */
+export function intendedCookie(secure: boolean): string {
+    return secure ? '__Host-keyring_intended' : 'keyring_intended';
+}
+
+/** Keep the page a hold kept the user from, for the browser's session. */
+export const setIntended = createIsomorphicFn()
+    .server(async (path: string) => {
+        const { setCookie, getRequest } =
+            await import('@tanstack/react-start/server');
+        const { proxyOptions } = await import('@/server/config');
+        const secure =
+            (proxyOptions().frontendOrigin ?? new URL(getRequest().url))
+                .protocol === 'https:';
+
+        setCookie(intendedCookie(secure), path, {
+            path: '/',
+            sameSite: 'lax',
+            secure,
+        });
+    })
+    .client(async (path: string) => {
+        const secure = window.location.protocol === 'https:';
+
+        document.cookie = `${intendedCookie(secure)}=${encodeURIComponent(path)}; Path=/; SameSite=Lax${secure ? '; Secure' : ''}`;
+    });
+
+/**
+ * The page a hold kept the user from, once: read from the cookie and the
+ * cookie cleared. In the browser only.
+ */
+export function takeIntended(): string | null {
+    const secure = window.location.protocol === 'https:';
+    const name = intendedCookie(secure);
+    const match = document.cookie.match(
+        new RegExp(`(?:^|;\\s*)${name}=([^;]*)`),
+    );
+
+    if (!match) {
+        return null;
+    }
+
+    document.cookie = `${name}=; Path=/; Max-Age=0; SameSite=Lax${secure ? '; Secure' : ''}`;
+
+    try {
+        return decodeURIComponent(match[1]);
+    } catch {
+        return null;
+    }
+}
+
 export type SignInAlert = {
     type: string;
     factor: string | null;
@@ -132,9 +187,16 @@ export function rememberAlerts(value: unknown): void {
     listeners.forEach((listener) => listener());
 }
 
-/** Forget them, when signing out: they're the last user's. */
+/**
+ * Forget them, and the page a hold kept the user from, when signing out:
+ * they're the last user's.
+ */
 export function clearAlerts(): void {
     rememberAlerts(noAlerts);
+
+    if (typeof document !== 'undefined') {
+        takeIntended();
+    }
 }
 
 /**

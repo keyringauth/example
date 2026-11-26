@@ -7,10 +7,10 @@ import StatusMessage from '@keyringjs/ui-react/components/status-message';
 import { Button } from '@keyringjs/ui-react/button';
 import { Input } from '@keyringjs/ui-react/input';
 import { Label } from '@keyringjs/ui-react/label';
-import TextLink from '@/components/text-link';
+import TextLink from '@keyringjs/ui-react/components/text-link';
 import { follow, useKeyringNavigate } from '@/keyring/navigate';
 import { useNotice } from '@/keyring/notices';
-import AuthLayout from '@/layouts/auth-layout';
+import AuthLayout from '@keyringjs/ui-react/layouts/auth-layout';
 import { laravelGet, pageProps } from '@/lib/laravel';
 import { title } from '@/lib/title';
 
@@ -93,7 +93,7 @@ function ForgotPassword() {
 
                 <div className="space-x-1 border-t pt-5 text-center text-[13px] text-muted-foreground">
                     <span>Or, return to</span>
-                    <TextLink to="/login">log in</TextLink>
+                    <TextLink href="/login">log in</TextLink>
                 </div>
             </div>
         </AuthLayout>

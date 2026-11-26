@@ -1,3 +1,6 @@
+import type { BreadcrumbItem } from '@keyringjs/ui-react/types';
+
+/** The signed-in user, as /api/me has it. */
 export type User = {
     id: number;
     name: string;
@@ -14,17 +17,6 @@ export type SharedProps = {
     auth: { user: User | null };
     replaceRecoveryCodes: boolean;
     sidebarOpen: boolean;
-};
-
-export type BreadcrumbItem = {
-    title: string;
-    href: string;
-};
-
-export type NavItem = {
-    title: string;
-    href: string;
-    icon?: import('lucide-react').LucideIcon | null;
 };
 
 declare module 'react' {

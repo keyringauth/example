@@ -7,7 +7,7 @@ import { Button } from '@keyringjs/ui-react/button';
 import { Spinner } from '@keyringjs/ui-react/spinner';
 import { follow, useKeyringNavigate } from '@/keyring/navigate';
 import { useSignOut } from '@/keyring/sign-out';
-import AuthLayout from '@/layouts/auth-layout';
+import AuthLayout from '@keyringjs/ui-react/layouts/auth-layout';
 import { laravelGet, pageProps } from '@/lib/laravel';
 import { title } from '@/lib/title';
 

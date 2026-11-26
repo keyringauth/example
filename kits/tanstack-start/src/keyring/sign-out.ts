@@ -1,6 +1,7 @@
 import { errorMessage, request } from '@keyringjs/keyring/react-headless';
 import { useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
+import { toast as showToast } from 'sonner';
 import { clearAlerts } from './notices';
 
 /**
@@ -8,25 +9,28 @@ import { clearAlerts } from './notices';
  * browser kept for this user and go to the front page, with the router
  * invalidated so every page loads /api/me again as a guest. When it
  * didn't (a 419, a 500, no answer at all), stay, with the reason in
- * `error`.
+ * `error`, or with `toast`, in a toast: the sidebar's menu is gone by then.
  */
 export function useSignOut() {
     const router = useRouter();
     const [error, setError] = useState<string | null>(null);
 
-    async function signOut(): Promise<void> {
+    async function signOut({ toast = false } = {}): Promise<void> {
+        const fail = (message: string) =>
+            toast ? showToast.error(message) : setError(message);
+
         setError(null);
 
         try {
             const answer = await request('POST', '/logout');
 
             if (!answer.ok) {
-                setError(answer.message ?? 'Couldn’t sign out. Try again.');
+                fail(answer.message ?? 'Couldn’t sign out. Try again.');
 
                 return;
             }
         } catch (failure) {
-            setError(errorMessage(failure));
+            fail(errorMessage(failure));
 
             return;
         }

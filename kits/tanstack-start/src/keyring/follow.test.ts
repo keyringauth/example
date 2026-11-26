@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import type { LaravelAnswer } from '@/lib/laravel';
 
 const setNotice = vi.fn(async () => {});
+const setIntended = vi.fn(async () => {});
 const rememberAlerts = vi.fn();
 
-vi.mock('./notices', () => ({ setNotice, rememberAlerts }));
+vi.mock('./notices', () => ({ setNotice, setIntended, rememberAlerts }));
 
 const { carryOver, follow, LaravelError, targetFor } =
     await import('./navigate');
@@ -29,6 +30,7 @@ async function followed(value: LaravelAnswer, here = '/dashboard') {
 
 beforeEach(() => {
     setNotice.mockClear();
+    setIntended.mockClear();
     rememberAlerts.mockClear();
 });
 
@@ -77,6 +79,21 @@ describe('follow()', () => {
             message: 'Add a second factor first.',
             status: 'enroll-first',
         });
+        // For Security to carry on to, once a second factor gets them in.
+        expect(setIntended).toHaveBeenCalledWith('/dashboard');
+    });
+
+    test("a hold from Security itself, or from an emailed link's page, keeps nothing", async () => {
+        const hold = answer(403, {
+            status: 'change-password',
+            message: 'Choose a new password first.',
+            redirect: 'http://localhost:3765/settings/security',
+        });
+
+        await followed(hold, '/settings/security');
+        await followed(hold, '/devices/1/report?signature=secret');
+
+        expect(setIntended).not.toHaveBeenCalled();
     });
 
     test('an unverified address goes to the verify-email page', async () => {

@@ -7,7 +7,9 @@ import {
 import { useEffect, type ReactNode } from 'react';
 import { TooltipProvider } from '@keyringjs/ui-react/tooltip';
 import { initializeTheme } from '@keyringjs/ui-react/hooks/use-appearance';
+import { Toaster } from '@/components/toaster';
 import { loadMe } from '@/lib/me';
+import { RouterAdapter } from '@/lib/router-adapter';
 import { title } from '@/lib/title';
 import styles from '@/styles.css?url';
 
@@ -52,9 +54,12 @@ function Root() {
     useEffect(() => initializeTheme(), []);
 
     return (
-        <TooltipProvider delayDuration={0}>
-            <Outlet />
-        </TooltipProvider>
+        <RouterAdapter>
+            <TooltipProvider delayDuration={0}>
+                <Outlet />
+                <Toaster />
+            </TooltipProvider>
+        </RouterAdapter>
     );
 }
 

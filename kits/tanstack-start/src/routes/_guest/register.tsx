@@ -6,9 +6,9 @@ import { Button } from '@keyringjs/ui-react/button';
 import { Input } from '@keyringjs/ui-react/input';
 import { Label } from '@keyringjs/ui-react/label';
 import { Spinner } from '@keyringjs/ui-react/spinner';
-import TextLink from '@/components/text-link';
+import TextLink from '@keyringjs/ui-react/components/text-link';
 import { useKeyringNavigate } from '@/keyring/navigate';
-import AuthLayout from '@/layouts/auth-layout';
+import AuthLayout from '@keyringjs/ui-react/layouts/auth-layout';
 import { title } from '@/lib/title';
 
 export const Route = createFileRoute('/_guest/register')({
@@ -154,7 +154,7 @@ function Register() {
 
                 <div className="text-center text-sm text-muted-foreground">
                     Already have an account?{' '}
-                    <TextLink to="/login" tabIndex={6}>
+                    <TextLink href="/login" tabIndex={6}>
                         Log in
                     </TextLink>
                 </div>

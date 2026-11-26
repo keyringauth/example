@@ -1,0 +1,211 @@
+# Checks the monorepo, exports every starter kit (kits/*/kit.json) as a
+# standalone Laravel app and checks that too. On a published release, each
+# kit's tested export is pushed to its read-only repository.
+name: Kits
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+    release:
+        types: [published]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: kits-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+    list:
+        name: List the kits
+        runs-on: ubuntu-latest
+        outputs:
+            kits: ${{ steps.list.outputs.kits }}
+        steps:
+            - uses: actions/checkout@v5
+
+            # Each kit's repository comes from its kit.json, and the deploy key
+            # for it from a secret named after the kit:
+            # inertia-react -> STARTER_INERTIA_REACT_DEPLOY_KEY.
+            - id: list
+              run: |
+                  node -e '
+                    const fs = require("node:fs");
+                    const kits = fs.readdirSync("kits")
+                      .filter((name) => fs.existsSync(`kits/${name}/kit.json`))
+                      .sort()
+                      .map((name) => {
+                        const kit = JSON.parse(fs.readFileSync(`kits/${name}/kit.json`, "utf8"));
+                        return {
+                          name,
+                          repository: kit.repository,
+                          secret: `STARTER_${name.toUpperCase().replace(/-/g, "_")}_DEPLOY_KEY`,
+                        };
+                      });
+                    fs.appendFileSync(process.env.GITHUB_OUTPUT, `kits=${JSON.stringify(kits)}\n`);
+                    console.log(kits);
+                  '
+
+    monorepo:
+        name: Monorepo
+        runs-on: ubuntu-latest
+        env:
+            # .env.example points at a local Postgres and Redis; CI has neither.
+            DB_CONNECTION: sqlite
+            CACHE_STORE: array
+        steps:
+            - uses: actions/checkout@v5
+
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.5'
+                  coverage: none
+
+            - uses: actions/setup-node@v5
+              with:
+                  node-version: lts/*
+                  cache: npm
+
+            - run: composer install --no-interaction --no-progress
+            - run: cp .env.example .env && php artisan key:generate
+            - run: npm ci
+            - name: Export tooling tests
+              run: node --test bin/
+            - run: npm run build
+            - run: composer ci:check
+
+    kit:
+        name: Kit (${{ matrix.kit.name }})
+        needs: list
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                kit: ${{ fromJSON(needs.list.outputs.kits) }}
+        env:
+            EXPORT: ${{ github.workspace }}/../starter-${{ matrix.kit.name }}
+        steps:
+            - uses: actions/checkout@v5
+
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.5'
+                  coverage: none
+
+            - uses: actions/setup-node@v5
+              with:
+                  node-version: lts/*
+                  cache: npm
+
+            # The export formats the files it rewrites with the monorepo's tools.
+            - run: npm ci
+
+            - name: Export
+              run: |
+                  node bin/export-kit.mjs "${{ matrix.kit.name }}" "$EXPORT"
+                  tar -czf "$RUNNER_TEMP/export.tgz" -C "$EXPORT" .
+
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: starter-${{ matrix.kit.name }}
+                  path: ${{ runner.temp }}/export.tgz
+                  retention-days: 7
+
+            # What `laravel new --using` and `composer create-project` do, then
+            # the kit's own checks.
+            - name: Install
+              working-directory: ${{ env.EXPORT }}
+              run: |
+                  composer validate --no-check-publish
+                  composer install --no-interaction --no-progress
+                  composer run post-root-package-install
+                  php artisan key:generate
+                  npm ci
+
+            - name: Build
+              working-directory: ${{ env.EXPORT }}
+              run: npm run build
+
+            - name: Check and test
+              working-directory: ${{ env.EXPORT }}
+              run: composer ci:check
+
+    release:
+        name: Release (${{ matrix.kit.name }})
+        needs: [list, monorepo, kit]
+        if: github.event_name == 'release' && github.event.action == 'published'
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                kit: ${{ fromJSON(needs.list.outputs.kits) }}
+        steps:
+            # Skipped, not failed, until the kit's repository and its deploy
+            # key (with write access) are set up.
+            - name: Check the target
+              id: target
+              env:
+                  DEPLOY_KEY: ${{ secrets[matrix.kit.secret] }}
+                  GH_TOKEN: ${{ github.token }}
+                  REPOSITORY: ${{ matrix.kit.repository }}
+                  SECRET: ${{ matrix.kit.secret }}
+              run: |
+                  if [ -z "$REPOSITORY" ]; then
+                      echo "::notice::kits/${{ matrix.kit.name }}/kit.json has no repository, so nothing is pushed."
+                      echo "skip=true" >> "$GITHUB_OUTPUT"
+                  elif [ -z "$DEPLOY_KEY" ]; then
+                      echo "::notice::There's no $SECRET secret, so $REPOSITORY is skipped."
+                      echo "skip=true" >> "$GITHUB_OUTPUT"
+                  elif ! gh api "repos/$REPOSITORY" --silent 2>/dev/null; then
+                      echo "::notice::$REPOSITORY doesn't exist (or isn't public), so it's skipped."
+                      echo "skip=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "skip=false" >> "$GITHUB_OUTPUT"
+                  fi
+
+            - if: steps.target.outputs.skip == 'false'
+              uses: actions/download-artifact@v4
+              with:
+                  name: starter-${{ matrix.kit.name }}
+                  path: ${{ runner.temp }}
+
+            - name: Push
+              if: steps.target.outputs.skip == 'false'
+              env:
+                  DEPLOY_KEY: ${{ secrets[matrix.kit.secret] }}
+                  REPOSITORY: ${{ matrix.kit.repository }}
+                  TAG: ${{ github.event.release.tag_name }}
+                  SOURCE: ${{ github.repository }}@${{ github.sha }}
+              run: |
+                  set -euo pipefail
+
+                  key="$RUNNER_TEMP/deploy_key"
+                  hosts="$RUNNER_TEMP/known_hosts"
+                  printf '%s\n' "$DEPLOY_KEY" > "$key"
+                  chmod 600 "$key"
+                  echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$hosts"
+                  export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=$hosts -o StrictHostKeyChecking=yes"
+
+                  # Keep the repository's history: each release is one commit
+                  # on top of the last, and an empty repository gets its first.
+                  target="$RUNNER_TEMP/target"
+                  git clone --depth 1 "git@github.com:$REPOSITORY.git" "$target"
+                  cd "$target"
+                  git checkout -B main
+                  find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+                  tar -xzf "$RUNNER_TEMP/export.tgz" -C .
+
+                  git config user.name 'github-actions[bot]'
+                  git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+                  git add -A
+
+                  if git diff --cached --quiet; then
+                      echo "Nothing changed since the last release."
+                  else
+                      git commit -q -m "chore(release): $TAG from $SOURCE"
+                  fi
+
+                  git tag -a "$TAG" -m "$TAG from $SOURCE"
+                  git push --atomic origin main "refs/tags/$TAG"

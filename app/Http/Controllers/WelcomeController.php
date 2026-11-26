@@ -10,8 +10,9 @@ class WelcomeController extends Controller
 {
     public function __invoke(): Response
     {
-        return Inertia::render('welcome', [
-            'demoAccounts' => DemoProps::accounts(), // @monorepo-only
-        ]);
+        $page = Inertia::render('welcome');
+        $page->with('demoAccounts', DemoProps::accounts()); // @monorepo-only
+
+        return $page;
     }
 }

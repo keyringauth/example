@@ -10,8 +10,9 @@ class DashboardController extends Controller
 {
     public function __invoke(): Response
     {
-        return Inertia::render('dashboard', [
-            'demoSettings' => DemoProps::settings(), // @monorepo-only
-        ]);
+        $page = Inertia::render('dashboard');
+        $page->with('demoSettings', DemoProps::settings()); // @monorepo-only
+
+        return $page;
     }
 }

@@ -18,6 +18,7 @@
         "emails": "maizzle build",
         "emails:dev": "maizzle serve",
         "test:browser": "playwright test",
+        "test:browser:tanstack": "E2E_KIT=tanstack-start playwright test",
         "test:browser:octane": "E2E_SERVER=octane playwright test",
         "emails:images": "node resources/emails/images.mjs"
     },

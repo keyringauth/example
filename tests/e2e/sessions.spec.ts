@@ -3,6 +3,7 @@ import {
     addVirtualAuthenticator,
     createUser,
     requirePasswordChange,
+    sentToLogin,
     signInWithPassword,
     signInWithTwoFactors,
     currentTotp,
@@ -38,7 +39,7 @@ function sessions(page: Page) {
 
 async function expectSignedOut(page: Page): Promise<void> {
     await page.goto('/dashboard');
-    await expect(page).toHaveURL(/\/login$/);
+    await expect(page).toHaveURL(sentToLogin);
     await expect(
         page.getByText("You've been signed out. Please sign in again."),
     ).toBeVisible();
@@ -158,7 +159,7 @@ test('"sign out my other sessions" ends them all, and ending this one signs out'
     await expect(page).toHaveURL(/\/login$/);
 
     await page.goto('/dashboard');
-    await expect(page).toHaveURL(/\/login$/);
+    await expect(page).toHaveURL(sentToLogin);
 });
 
 test('holds someone who has to change their password on the page where they do', async ({

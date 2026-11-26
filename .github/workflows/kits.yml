@@ -93,6 +93,43 @@ jobs:
                   npm run build -w kits/tanstack-start
             - run: composer ci:check
 
+    # The Playwright suite (tests/e2e), screenshots included, against each
+    # kit: the Inertia app Laravel serves, and the TanStack kit with Laravel
+    # headless behind its proxy. Both compare against the same screenshots.
+    browser:
+        name: Browser tests (${{ matrix.kit }})
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                kit: [inertia-react, tanstack-start]
+        env:
+            E2E_KIT: ${{ matrix.kit }}
+        steps:
+            - uses: actions/checkout@v5
+
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.5'
+                  coverage: none
+
+            - uses: actions/setup-node@v5
+              with:
+                  node-version: lts/*
+                  cache: npm
+
+            - run: composer install --no-interaction --no-progress
+            - run: npm ci
+            - run: npx playwright install --with-deps chromium
+            - run: npx playwright test
+
+            - if: failure()
+              uses: actions/upload-artifact@v4
+              with:
+                  name: browser-${{ matrix.kit }}
+                  path: test-results/
+                  retention-days: 7
+
     kit:
         name: Kit (${{ matrix.kit.name }})
         needs: list
@@ -160,7 +197,7 @@ jobs:
 
     release:
         name: Release (${{ matrix.kit.name }})
-        needs: [list, monorepo, kit]
+        needs: [list, monorepo, browser, kit]
         if: >-
             github.event_name == 'release' &&
             github.event.action == 'published' &&

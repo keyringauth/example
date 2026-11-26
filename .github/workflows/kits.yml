@@ -86,6 +86,11 @@ jobs:
               run: node --test bin/
             - run: npm run build
             - run: npm test
+            - name: TanStack Start kit
+              run: |
+                  npm test -w kits/tanstack-start
+                  npm run types:check -w kits/tanstack-start
+                  npm run build -w kits/tanstack-start
             - run: composer ci:check
 
     kit:

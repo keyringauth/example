@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Demo;
 
+use App\Demo\DemoServiceProvider;
 use App\Demo\DemoStateController;
 use App\Models\User;
 use Database\Seeders\Demo\DemoSeeder;
@@ -85,6 +86,17 @@ class DemoStateTest extends TestCase
         $this->get('/try/not-a-state')->assertNotFound();
         $this->get(URL::temporarySignedRoute('demo.state', now()->subMinute(), ['state' => 'dashboard'], absolute: false))->assertForbidden();
         $this->assertGuest();
+    }
+
+    /**
+     * A cached config already has the links in enrollment_except, since
+     * config:cache boots the app, and booting again mustn't add them twice.
+     */
+    public function test_the_links_stay_open_once_over_a_cached_config()
+    {
+        (new DemoServiceProvider($this->app))->boot();
+
+        $this->assertSame(['demo.state'], array_values(array_filter(config('keyring.enrollment_except'), fn ($name) => $name === 'demo.state')));
     }
 
     protected function link(string $state): string

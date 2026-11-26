@@ -1,4 +1,163 @@
-# Keyring example
+<!-- @monorepo-only:start -->
+
+# Keyring starter kits
+
+Laravel starter kits with [Keyring](https://github.com/keyringphp/keyring) for sign in, passkeys, second factors, sessions and security emails. Every kit shares one Laravel backend, the app at the root of this repository, and each is also published on its own, ready for `laravel new`.
+
+| Kit              | Frontend                                                          | Install                                                       |
+| ---------------- | ----------------------------------------------------------------- | ------------------------------------------------------------- |
+| `inertia-react`  | Inertia and React, the app in this repository (`resources/js`)    | `laravel new my-app --using=keyringphp/starter-inertia-react` |
+| `tanstack-start` | TanStack Start, talking to the backend headless (coming, `kits/`) |                                                               |
+| `nuxt`           | Nuxt, talking to the backend headless (coming, `kits/`)           |                                                               |
+
+## Installing a kit
+
+```bash
+laravel new my-app --using=keyringphp/starter-inertia-react
+cd my-app
+composer dev
+```
+
+The installer runs `composer create-project keyringphp/starter-inertia-react`, so that works on its own too, followed by `npm install && npm run build`. Either way the new app gets its `.env` from `.env.example`, an app key and a migrated SQLite database, like Laravel's own starter kits. The demo accounts aren't seeded: `php artisan db:seed` adds them.
+
+Each kit's repository (`keyringphp/starter-<kit>`) is read-only and built from this one on every release, so issues and pull requests come here.
+
+## Layout
+
+```
+app/, config/, routes/...   # the Laravel backend every kit shares
+resources/js/               # inertia-react's frontend: pages, layouts, Keyring's components
+resources/css/app.css       # inertia-react's stylesheet: the theme, then its @source lines
+packages/
+├── theme/                  # @keyringjs/theme: Tailwind v4, the palette, shadcn tokens, dark mode, fonts
+└── ui-react/               # @keyringjs/ui-react: the shadcn/ui primitives, cn() and useIsMobile()
+kits/
+├── inertia-react/          # kit.json (how to export it) and the README its repository gets
+└── <name>/                 # a headless kit: kit.json and its frontend app (coming)
+bin/export-kit.mjs          # builds one kit as a standalone Laravel app
+.github/workflows/kits.yml  # checks the monorepo and every kit, and publishes them on release
+```
+
+The JavaScript side is one npm workspace (`packages/*` and `kits/*`), with one `package-lock.json` at the root.
+
+`@keyringjs/theme` is the one stylesheet every kit imports, React or Vue, so they all look the same:
+
+```css
+@import '@keyringjs/theme';
+@source '../views';
+```
+
+It brings Tailwind and `tw-animate-css` with it. Dark mode follows a `dark` class on `<html>`, and the font stack starts with Inter, which this app loads through `laravel-vite-plugin`'s Bunny fonts. A kit without that imports `@keyringjs/theme/fonts.css` first.
+
+`@keyringjs/ui-react` has no router or Inertia imports, so any React kit can use it. Its files are imported one at a time, like shadcn's:
+
+```tsx
+import { Button } from '@keyringjs/ui-react/button';
+import { useIsMobile } from '@keyringjs/ui-react/hooks/use-mobile';
+import { cn } from '@keyringjs/ui-react/utils';
+```
+
+Two things stay in the app because they need Inertia: the toaster (`resources/js/components/ui/sonner.tsx`, which shows Inertia's flashed toasts) and `toUrl()` (`resources/js/lib/url.ts`, which reads Inertia's link types). So do Keyring's own components, pages and layouts, until the TanStack kit gives them a router-free shape. Add new shadcn primitives to `packages/ui-react/src/components/ui`.
+
+## Running it
+
+```bash
+composer install
+npm install                   # the app and every workspace package
+cp .env.example .env          # Postgres and Redis settings are in here; adjust to taste
+php artisan key:generate
+php artisan migrate --seed
+composer dev                  # http://localhost:8000
+```
+
+`.env.example` here points at a local Postgres on port 5433 and Redis. An exported kit's uses Laravel's defaults instead (SQLite, and the database for the cache).
+
+The checks CI runs:
+
+```bash
+npm run check                 # Vite+ lint and format
+npm run types:check
+npm run build
+composer test                 # Pint, PHPStan and the PHP tests
+node --test bin/              # the export script's own tests
+```
+
+## Exporting a kit
+
+```bash
+node bin/export-kit.mjs inertia-react /tmp/starter-inertia-react
+node bin/export-kit.mjs inertia-react /tmp/starter-inertia-react --force      # empty it first
+node bin/export-kit.mjs inertia-react /tmp/starter-inertia-react --skip-lock  # leave the lockfiles as copied
+```
+
+The output is what the kit's repository gets: a complete Laravel app with no workspace in it. Run `composer install`, `npm ci`, `npm run build` and `composer ci:check` there to try it. The script needs git, npm and composer, and the monorepo's `node_modules` (for the formatter). It:
+
+1. Copies everything git tracks (or would) in the working tree, except `kits/`, `packages/`, `bin/`, `.github/` and the kit's `exclude` list.
+2. Inlines the workspace packages the kit uses: copies their files into the app, rewrites imports of them (`@keyringjs/ui-react/button` becomes `@/components/ui/button` again), and adds their dependencies to `package.json`.
+3. Copies the kit's own files over the result.
+4. Leaves out text tagged monorepo-only: any line with `@monorepo-only` in a comment, and everything between lines tagged `@monorepo-only` followed by `:start` and `:end`. This README's monorepo sections are one, and `tsconfig.json` and `vite.config.ts` have a few lines.
+5. Patches `composer.json` and `package.json`, and sets keys in `.env.example`.
+6. Puts the kit's README in front of what's left of this one.
+7. Updates `package-lock.json` and `composer.lock` to match, without moving any version: what the kit removed leaves the locks, and nothing else changes.
+
+Each kit has a manifest, `kits/<kit>/kit.json` ([inertia-react's](kits/inertia-react/kit.json)). Paths are from the repository's root, and a trailing `/` means a directory and everything in it.
+
+| Key          | What it does                                                                                                                                                                             |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`       | The kit's directory in `kits/`.                                                                                                                                                          |
+| `repository` | Where releases are pushed, like `keyringphp/starter-inertia-react`.                                                                                                                      |
+| `readme`     | A Markdown file put in front of this README, without its monorepo sections.                                                                                                              |
+| `exclude`    | Paths the export leaves out.                                                                                                                                                             |
+| `inline`     | Workspace packages the kit uses: `package`, the files to copy (`from`, `to`) and `imports`, from the package's specifiers to the app's. Longest match wins.                              |
+| `copy`       | Files copied over the app last, `from` the monorepo `to` the export, minus an optional `exclude`: a headless kit's frontend, or config that replaces the backend's. `kit.json` never is. |
+| `format`     | A command the files whose imports changed go through, since a longer or shorter path can change how a line wraps.                                                                        |
+| `composer`   | A [JSON merge patch](https://www.rfc-editor.org/rfc/rfc7396) for `composer.json`: keys are set, and `null` removes one.                                                                  |
+| `package`    | The same, for `package.json`.                                                                                                                                                            |
+| `env`        | Keys set in `.env.example`, added at the end when missing. A string is the value, and `{ "value": "3306", "commented": true }` writes `# KEY=3306`.                                      |
+
+A headless kit lives in `kits/<name>/`, its `kit.json` next to its frontend app, and might look like this:
+
+```json
+{
+    "name": "tanstack-start",
+    "repository": "keyringphp/starter-tanstack-start",
+    "readme": "kits/tanstack-start/README.md",
+    "exclude": ["resources/js/", "resources/css/", "vite.config.ts"],
+    "copy": [
+        {
+            "from": "kits/tanstack-start/",
+            "to": "frontend/",
+            "exclude": ["kits/tanstack-start/backend/"]
+        },
+        { "from": "kits/tanstack-start/backend/", "to": "config/" }
+    ],
+    "composer": { "name": "keyringphp/starter-tanstack-start" },
+    "env": {
+        "APP_FRONTEND": "headless",
+        "FRONTEND_URL": "http://localhost:3000"
+    }
+}
+```
+
+Its frontend's own `package.json` and lockfile come along with `copy`. One thing the script doesn't do yet: an inlined package's dependencies always go into the root `package.json`, where a kit that inlines `@keyringjs/ui-react` into `frontend/` would want them in `frontend/package.json` (and its lockfile updated).
+
+The inertia-react export leaves out the browser tests and Octane, which is only here to run them under FrankenPHP: without a server binary installed, Octane would take over `composer dev`.
+
+## CI and releases
+
+`.github/workflows/kits.yml` runs on pushes to `main` and on pull requests. It checks the monorepo, then exports every kit in `kits/*/kit.json`, installs it the way `laravel new` does, builds it and runs its `composer ci:check`.
+
+When a release is published, each kit's tested export is pushed to its repository as one commit on `main`, tagged with the release's tag. That needs, per kit:
+
+- the public repository from its `kit.json`, say `keyringphp/starter-inertia-react`, with a deploy key that can write;
+- that key's private half in a secret named after the kit: `STARTER_INERTIA_REACT_DEPLOY_KEY` for `inertia-react`;
+- the repository on Packagist, so `laravel new --using` and `composer create-project` can find it.
+
+A kit without its repository or secret is skipped, with a notice, rather than failing the release.
+
+<!-- @monorepo-only:end -->
+
+## About the app
 
 Laravel's React starter kit with Fortify taken out and [Keyring](https://github.com/keyringphp/keyring) put in. Use it to play with Keyring, or to see what moving an app from Fortify to Keyring involves. The welcome page at `http://localhost:8000` has the [demo accounts](#demo-accounts) (with a QR code for the authenticator app) and a short tour, and the dashboard has a card for each thing to try, saying which need a setting turned on.
 
@@ -16,18 +175,9 @@ What you can try:
 - Turn on the breached password check (`BREACHED_PASSWORD_CHECK=true`) and sign in to a demo account: `password` is in every breach list, so you're held on Settings → Security until you choose another. A breached new password is refused too.
 - Be made to change your password: `php artisan tinker --execute 'Keyring\Facades\Keyring::requirePasswordChange(App\Models\User::firstWhere("email", "2fa@keyring.test"), "Demo");'`, then sign in. Every page sends you to Settings → Security until you have.
 
-## Setup
+## Notes on running it
 
 Keyring comes from Packagist (`keyring/keyring`) and its browser package from npm (`@keyringjs/keyring`), like in any other app.
-
-```bash
-composer install
-npm install
-cp .env.example .env          # Postgres and Redis settings are in here; adjust to taste
-php artisan key:generate
-php artisan migrate --seed
-composer dev                  # http://localhost:8000
-```
 
 The app hashes passwords with argon2id (`HASH_DRIVER` in `.env.example`). If your database has accounts from when it used bcrypt, either set `HASH_VERIFY=false`, so they're rehashed as they sign in, or run `php artisan example:reset`. That command is also how to get the demo accounts' recovery codes in the form Keyring makes them now: older, shorter codes are no longer accepted.
 
@@ -188,6 +338,8 @@ Keyring's docs have a page on what to turn on for each level of [OWASP ASVS 5.0.
 
 What a demo can't be, and a real app still has to do: serve over HTTPS (with `SESSION_SECURE_COOKIE=true`, which also gives Keyring's cookies their `__Host-` names), leave out the seeded accounts and their published password, write down its timeouts and its word list, and give administrators a way to end someone's sessions (`php artisan keyring:sign-out`) and a process for someone who has lost every sign-in method. One thing here goes against Level 3 on purpose: email codes are registered, to show what they are.
 
+<!-- @monorepo-only:start -->
+
 ## Browser tests
 
 `tests/e2e` drives the real pages in Chromium with Playwright, including passkeys and security keys through Chrome's virtual authenticator:
@@ -224,7 +376,9 @@ Chrome's virtual authenticator attests with a certificate it signs itself and ma
 
 `KEYRING_REVEAL_TAKEN=true` is one more setting only the browser tests use. It turns on `keyring.registration.reveal_taken`, for the two pages nobody reaches without it: with it a new user is signed in before verifying their address, sees `auth/verify-email`, and verifies with the button on `auth/email-verification`.
 
-There's no CI yet.
+CI doesn't run them yet. They aren't part of the exported kits.
+
+<!-- @monorepo-only:end -->
 
 ## Working on Keyring Itself
 

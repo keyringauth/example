@@ -7,6 +7,14 @@ use Keyring\Devices\HeaderLocator;
 use Keyring\Devices\NullLocator;
 use Keyring\Features;
 
+// APP_FRONTEND=headless: the pages are a frontend's that Laravel doesn't
+// serve (config/app.php), so Keyring renders none of them and sends users
+// to the frontend's pages, at FRONTEND_URL.
+$headless = env('APP_FRONTEND') === 'headless';
+$frontend = fn (string $path): string => $headless
+    ? rtrim((string) env('FRONTEND_URL', env('APP_URL', 'http://localhost')), '/').$path
+    : $path;
+
 return [
 
     /*
@@ -15,7 +23,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | The guard Keyring signs users in to, the attribute they sign in with,
-    | and where they go once they have.
+    | and where they go once they have. A headless frontend's dashboard is
+    | at FRONTEND_URL, and comes back to it as the "redirect" of a sign in.
     |
     */
 
@@ -23,7 +32,20 @@ return [
 
     'username' => 'email',
 
-    'home' => '/dashboard',
+    'home' => $frontend('/dashboard'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Pages
+    |--------------------------------------------------------------------------
+    |
+    | Whether Laravel renders Keyring's pages (login, challenge...). Off in
+    | headless mode: the frontend builds them from the JSON each page route
+    | answers, and a page request that isn't JSON gets a 404.
+    |
+    */
+
+    'pages' => ! $headless,
 
     /*
     |--------------------------------------------------------------------------
@@ -82,10 +104,13 @@ return [
     |
     */
 
-    'enrollment_url' => '/settings/security',
+    'enrollment_url' => $frontend('/settings/security'),
 
-    // The pages anyone can open stay open to them meanwhile.
-    'enrollment_except' => ['home', 'well-known.passkeys'],
+    // The pages anyone can open stay open to them meanwhile, and so does
+    // GET /api/me, which a headless frontend's layout needs on every page.
+    // The security page itself is let through by its path, which a headless
+    // frontend's /settings/security shares with Laravel's.
+    'enrollment_except' => ['home', 'well-known.passkeys', 'api.me'],
 
     /*
     |--------------------------------------------------------------------------
@@ -112,7 +137,7 @@ return [
     |
     */
 
-    'password_change_url' => '/settings/security',
+    'password_change_url' => $frontend('/settings/security'),
 
     /*
     |--------------------------------------------------------------------------

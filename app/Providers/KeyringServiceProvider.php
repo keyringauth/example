@@ -8,7 +8,10 @@ use App\Actions\Keyring\CreateNewUser;
 use App\Actions\Keyring\ResetUserPassword;
 use App\Actions\Keyring\UpdateUserPassword;
 use App\Actions\Keyring\ValidateEmailChange;
+use App\Http\Middleware\RequirePasswordChange;
+use App\Http\Responses\PageResponse;
 use App\Notifications\Keyring as Notifications;
+use App\Support\Frontend;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Contracts\Foundation\Application;
@@ -20,6 +23,7 @@ use Keyring\Factors\Password;
 use Keyring\Factors\RecoveryCodes;
 use Keyring\Factors\Totp;
 use Keyring\Factors\WebAuthn;
+use Keyring\Http\Middleware\RequirePasswordChange as KeyringRequirePasswordChange;
 use Keyring\Login\Requirement;
 use Keyring\Notifications\CloneSuspected;
 use Keyring\Notifications\SecurityNotice;
@@ -35,6 +39,21 @@ use Keyring\Risk\Signals\SuccessAfterFailures;
 
 class KeyringServiceProvider extends ServiceProvider
 {
+    /**
+     * Keyring's pages, which a headless frontend builds itself.
+     */
+    public const array PAGES = [
+        'login', 'register', 'forgot-password', 'reset-password', 'verify-email',
+        'email-verification', 'email-change', 'device-report', 'challenge', 'confirm',
+    ];
+
+    public function register(): void
+    {
+        // GET /api/me gets past a password hold, like the page it holds the
+        // user on (see the class).
+        $this->app->bind(KeyringRequirePasswordChange::class, RequirePasswordChange::class);
+    }
+
     public function boot(): void
     {
         // Every way people can sign in.
@@ -150,7 +169,23 @@ class KeyringServiceProvider extends ServiceProvider
 
         // Keyring's pages already match the starter kit's names (auth/login,
         // auth/challenge...). Step-up confirmation reuses the challenge page.
-        Keyring::page('confirm', 'auth/challenge');
+        //
+        // A headless frontend builds them all itself, from each page's name
+        // and props as JSON, and anything but JSON is a 404. That's what
+        // 'pages' => false does (config/keyring.php) from the Keyring release
+        // after 0.3, which this does until then: 0.3 has no such option.
+        //
+        // Emailed links open the frontend's pages, at Keyring's paths. On
+        // one origin FRONTEND_URL is APP_URL, where they start anyway.
+        if (Frontend::headless()) {
+            foreach (self::PAGES as $page) {
+                Keyring::page($page, fn (array $props) => new PageResponse($page, $props));
+            }
+
+            Keyring::linkRootUsing(fn () => config('app.frontend_url'));
+        } else {
+            Keyring::page('confirm', 'auth/challenge');
+        }
     }
 
     /**

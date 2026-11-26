@@ -39,6 +39,19 @@ class HandleInertiaRequests extends Middleware
     {
         return [
             ...parent::share($request),
+            ...$this->sharedProps($request),
+        ];
+    }
+
+    /**
+     * The app's own shared props. A headless frontend gets them, resolved,
+     * from GET /api/me (MeController).
+     *
+     * @return array<string, mixed>
+     */
+    public function sharedProps(Request $request): array
+    {
+        return [
             'name' => config('app.name'),
             'auth' => [
                 'user' => $request->user(),

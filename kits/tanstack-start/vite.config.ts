@@ -30,36 +30,72 @@ export default defineConfig({
     resolve: {
         alias: [
             { find: '@', replacement: resolve(root, 'src') },
+            // @monorepo-only:start
             // The shared components (packages/ui-react) import Keyring's
             // helpers from its Inertia entry, as the Inertia app does. Here
             // that's src/keyring/client.ts: the headless entry, which has
-            // the same helpers.
+            // the same helpers. The export imports that file instead.
             {
                 find: /^@keyringjs\/keyring\/react$/,
                 replacement: resolve(root, 'src/keyring/client.ts'),
             },
+            // @monorepo-only:end
         ],
         // One React, and one Keyring, whichever package imports them (a
-        // linked Keyring brings its own node_modules, and the Inertia app's
-        // older Keyring is the one beside the shared components).
+        // linked Keyring brings its own node_modules).
         dedupe: ['react', 'react-dom', '@keyringjs/keyring'],
     },
     server: {
-        port: 3765,
+        port: 3000,
         strictPort: true,
         fs: {
             allow: [searchForWorkspaceRoot(root), ...keyringPackage()],
         },
     },
     preview: {
-        port: 3765,
+        port: 3000,
         strictPort: true,
     },
     ssr: {
         // Bundled, so the dedupe above applies on the server too.
-        noExternal: ['@keyringjs/keyring', '@keyringjs/ui-react'],
+        noExternal: [
+            '@keyringjs/keyring',
+            '@keyringjs/ui-react', // @monorepo-only
+        ],
     },
     test: {
         include: ['src/**/*.test.{ts,tsx}'],
+    },
+    // `npm run check`, as the backend's: in the monorepo, the root's runs.
+    lint: {
+        ignorePatterns: [
+            'node_modules/**',
+            'dist/**',
+            '.tanstack/**',
+            'src/routeTree.gen.ts',
+            'src/components/ui/*',
+        ],
+        options: {
+            denyWarnings: true,
+            typeAware: true,
+        },
+    },
+    fmt: {
+        printWidth: 80,
+        tabWidth: 4,
+        singleQuote: true,
+        semi: true,
+        singleAttributePerLine: false,
+        htmlWhitespaceSensitivity: 'css',
+        ignorePatterns: [
+            'dist/**',
+            '.tanstack/**',
+            'src/routeTree.gen.ts',
+            'src/components/ui/*',
+        ],
+        sortTailwindcss: {
+            functions: ['clsx', 'cn', 'cva'],
+            stylesheet: 'src/styles.css',
+        },
     },
 });

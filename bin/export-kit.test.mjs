@@ -11,6 +11,7 @@ import {
     mergePatch,
     rewriteImports,
     stripMonorepoOnly,
+    workspaceLock,
 } from './export-kit.mjs';
 
 void describe('mergePatch', () => {
@@ -201,6 +202,46 @@ void describe('rewriteImports', () => {
     });
 });
 
+void describe('workspaceLock', () => {
+    void test("takes a workspace's packages, over what's hoisted, without links", () => {
+        const lock = workspaceLock(
+            {
+                name: 'monorepo',
+                lockfileVersion: 3,
+                requires: true,
+                packages: {
+                    '': { workspaces: ['packages/*', 'kits/*'] },
+                    'kits/app': { dependencies: { react: '^19.0.0' } },
+                    'kits/app/node_modules/keyring': { version: '0.2.0' },
+                    'packages/ui/node_modules/clsx': { version: '2.0.0' },
+                    'node_modules/keyring': { version: '0.1.1' },
+                    'node_modules/react': { version: '19.2.0' },
+                    'node_modules/react/node_modules/x': { version: '1.0.0' },
+                    'node_modules/@fixture/ui': {
+                        resolved: 'packages/ui',
+                        link: true,
+                    },
+                    'node_modules/app': { resolved: 'kits/app', link: true },
+                },
+            },
+            ['kits/app', 'packages/ui'],
+        );
+
+        assert.deepEqual(lock, {
+            name: 'monorepo',
+            lockfileVersion: 3,
+            requires: true,
+            packages: {
+                '': {},
+                'node_modules/keyring': { version: '0.2.0' },
+                'node_modules/react': { version: '19.2.0' },
+                'node_modules/react/node_modules/x': { version: '1.0.0' },
+                'node_modules/clsx': { version: '2.0.0' },
+            },
+        });
+    });
+});
+
 void describe('exportKit', () => {
     let tmp;
     let root;
@@ -300,7 +341,10 @@ void describe('exportKit', () => {
             package: { scripts: { dev: 'vite' } },
             env: { APP_URL: 'http://localhost', DB_CONNECTION: 'sqlite' },
         });
-        write('kits/demo/README.md', '# Demo kit\n');
+        write(
+            'kits/demo/README.md',
+            '# Demo kit\n\n<!-- @monorepo-only:start -->\nIn the monorepo.\n<!-- @monorepo-only:end -->\n',
+        );
         write('kits/demo/cors.php', '<?php return [];\n');
         fs.symlinkSync('README.md', path.join(root, 'link.md'));
         track();
@@ -581,6 +625,108 @@ void describe('exportKit', () => {
             );
             fs.rmSync(path.join(root, 'packages/ui/src/components/panel.tsx'));
             track();
+        }
+    });
+
+    void test("puts a headless kit's frontend in a package of its own", () => {
+        const manifest = JSON.parse(
+            fs.readFileSync(path.join(root, 'kits/demo/kit.json'), 'utf8'),
+        );
+        write('kits/headless/package.json', {
+            name: 'headless',
+            private: true,
+            dependencies: { '@fixture/ui': '0.0.0', react: '^19.0.0' },
+            devDependencies: { vite: '^7.0.0' },
+        });
+        write(
+            'kits/headless/src/app.tsx',
+            "import { Button } from '@fixture/ui/button';\nexport default Button;\n",
+        );
+        write('kits/headless/kit.json', {
+            name: 'headless',
+            repository: 'fixture/starter-headless',
+            exclude: ['resources/js/'],
+            frontend: {
+                dir: 'frontend/',
+                workspace: 'kits/headless',
+                package: { name: 'frontend' },
+            },
+            inline: [
+                {
+                    ...manifest.inline[0],
+                    to: 'frontend/src/',
+                    imports: { '@fixture/ui/': '@/components/ui/' },
+                },
+            ],
+            copy: [{ from: 'kits/headless/', to: 'frontend/' }],
+            composer: { name: 'fixture/starter-headless' },
+            package: { dependencies: null, scripts: { build: 'frontend' } },
+        });
+        track();
+
+        try {
+            const out = exportKit({
+                root,
+                kit: 'headless',
+                out: path.join(tmp, 'headless'),
+                skipLock: true,
+                log: () => {},
+            });
+
+            assert.equal(
+                read(out, 'frontend/src/app.tsx'),
+                "import { Button } from '@/components/ui/button';\nexport default Button;\n",
+            );
+            assert.ok(
+                fs.existsSync(
+                    path.join(out, 'frontend/src/components/ui/button.tsx'),
+                ),
+            );
+            assert.ok(!fs.existsSync(path.join(out, 'frontend/kit.json')));
+
+            // The frontend's package.json gets what's inlined into it.
+            assert.deepEqual(JSON.parse(read(out, 'frontend/package.json')), {
+                name: 'frontend',
+                private: true,
+                dependencies: { clsx: '^2.1.1', react: '^19.0.0' },
+                devDependencies: { vite: '^7.0.0' },
+            });
+
+            // The root's doesn't, and gets its own patch.
+            const pkg = JSON.parse(read(out, 'package.json'));
+            assert.equal(pkg.dependencies, undefined);
+            assert.deepEqual(pkg.scripts, { build: 'frontend' });
+        } finally {
+            execFileSync(
+                'git',
+                ['rm', '-q', '-r', '--cached', 'kits/headless'],
+                { cwd: root },
+            );
+            fs.rmSync(path.join(root, 'kits/headless'), { recursive: true });
+            track();
+        }
+    });
+
+    void test('refuses a frontend without a directory or a workspace', () => {
+        const manifest = JSON.parse(
+            fs.readFileSync(path.join(root, 'kits/demo/kit.json'), 'utf8'),
+        );
+
+        try {
+            for (const frontend of [
+                { dir: 'frontend', workspace: 'kits/demo' },
+                { dir: '../frontend/', workspace: 'kits/demo' },
+                { dir: 'frontend/' },
+            ]) {
+                write('kits/demo/kit.json', { ...manifest, frontend });
+
+                assert.throws(
+                    () => exportTo(path.join(tmp, 'bad-frontend')),
+                    /frontend needs a `dir`/,
+                );
+            }
+        } finally {
+            write('kits/demo/kit.json', manifest);
         }
     });
 

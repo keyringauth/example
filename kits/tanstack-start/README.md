@@ -1,10 +1,89 @@
-# TanStack Start kit
+# Keyring starter kit: TanStack Start
 
-A [TanStack Start](https://tanstack.com/start) (React 19) frontend for the Laravel backend at the root of this repository, talking to it headless: Laravel renders no pages, and this app renders every one from the JSON Laravel and Keyring answer with. It looks the same as the Inertia kit, from the same theme (`@keyringjs/theme`) and components (`@keyringjs/ui-react`).
+A Laravel starter kit with [Keyring](https://github.com/keyringphp/keyring) for sign in, passkeys, second factors, sessions and security emails, and a [TanStack Start](https://tanstack.com/start) (React 19) frontend that talks to Laravel headless: Laravel renders no pages, and the frontend renders every one from the JSON Laravel and Keyring answer with. It looks and works the same as the Inertia kit.
 
-So far it has the welcome page, the dashboard, every auth page and a stub of the settings layout. The settings pages themselves are still to come.
+<!-- @monorepo-only:start -->
 
-## Running it
+This is `kits/tanstack-start` in the monorepo, exported as `keyringphp/starter-tanstack-start` with the backend at its root and this app in `frontend/` (see [The export](#the-export)). It shares its theme (`@keyringjs/theme`) and its components (`@keyringjs/ui-react`) with the Inertia kit.
+
+<!-- @monorepo-only:end -->
+
+This repository is built from [keyringphp/example](https://github.com/keyringphp/example) on every release and is read-only: send issues and pull requests there.
+
+## What's in it
+
+- A welcome page with links to log in and register, and a dashboard to build on.
+- Every auth page: log in (with a password, a passkey from the email field's autofill or its own button), register, verify an email address, forgot and reset password, the second step of a sign in, step-up confirmation, and the pages emailed links open.
+- Settings: Profile (the name, the email address through Keyring's confirmed change, and deleting the account), Security (sign-in methods, the password, devices and sessions, and recent activity) and Appearance.
+- Keyring's emails, and Laravel's verification and password reset emails, in one look.
+- Everyone needs a second factor (a passkey, a security key or an authenticator app): until they've added one, every page sends them to Settings → Security, and once they have, on to the page they were going to.
+
+The UI uses the app's name, `APP_NAME` in `.env`.
+
+## Install
+
+```bash
+laravel new my-app --using=keyringphp/starter-tanstack-start
+cd my-app
+composer dev                  # http://localhost:3000
+```
+
+Or without the Laravel installer:
+
+```bash
+composer create-project keyringphp/starter-tanstack-start my-app
+cd my-app
+npm install && npm ci --prefix frontend && npm run build
+composer dev
+```
+
+Either way you get a `.env` with an app key and a migrated SQLite database. `php artisan db:seed` adds a test user, `test@example.com` with the password `password`, who is asked to add a second factor at their first sign in.
+
+Open the app at `http://localhost:3000`, the frontend's address. `composer dev` runs Laravel's server on `127.0.0.1:8000`, its queue worker and its log, and the frontend's dev server on `localhost:3000`, which passes everything under `/backend` on to Laravel. Both run on this machine, and Laravel believes the frontend's forwarded headers from loopback only.
+
+`APP_URL` in `.env` is the frontend's address, `http://localhost:3000`, since Keyring builds the passkey origin and every emailed link from it, and `APP_FRONTEND=headless` turns Laravel's pages off. Open the app as `localhost`, not `127.0.0.1`: passkeys need a secure context, and the relying party is `APP_URL`'s host. To serve it anywhere else, set `APP_URL` (and the frontend's `FRONTEND_URL`) to that address.
+
+## Layout
+
+```
+app/, config/, routes/...   # the Laravel backend: its pages answer JSON
+docs/headless-api.md        # every endpoint the frontend calls, with its JSON
+frontend/                   # the TanStack Start app, an npm package of its own
+├── server.mjs              # the production server: npm run build, then npm start
+├── vite.config.ts
+└── src/
+    ├── server.ts           # the server entry: the proxy, then TanStack Start
+    ├── server/             # the proxy, its settings, and the server's reads from Laravel
+    ├── router.tsx
+    ├── routes/             # the pages (file routes), _guest and _app guarding them
+    ├── adapter.tsx         # what the shared components link and post through
+    ├── lib/router-adapter.tsx  # that, for TanStack Router and Keyring's headless forms
+    ├── keyring/            # navigate, notices and alerts, requests, the challenge page,
+    │                       # Keyring's helpers (client.ts), factors and wording
+    ├── layouts/            # auth, app (sidebar) and settings
+    ├── components/         # the app shell, Keyring's settings components, ui/ (shadcn)
+    ├── hooks/, lib/, types/
+    ├── theme/              # the Tailwind theme and fonts
+    └── styles.css
+```
+
+`frontend/` has its own `package.json` and `package-lock.json`. The root's `package.json` only runs its scripts: `npm run build`, `npm run dev`, `npm test`, `npm run check` and `npm run types:check` all run in `frontend/`. The Laravel installer runs `npm ci --prefix frontend` itself (the `post-create-project` hook in `composer.json`), before its own `npm install` and `npm run build`.
+
+The backend still has its Inertia mode, which its tests cover (`APP_FRONTEND` set to anything but `headless`), but not the Inertia kit's frontend that mode needs: `resources/views/app.blade.php` is its root view.
+
+The checks:
+
+```bash
+npm run check                 # lint and format (Vite+), in frontend/
+npm run types:check
+npm run build
+npm test                      # the proxy, the guards, where answers go, notices
+composer ci:check             # all of those, then Pint, PHPStan and the PHP tests
+```
+
+<!-- @monorepo-only:start -->
+
+## Running it in the monorepo
 
 From the repository's root, once the backend is set up (see the root README's "Running it"):
 
@@ -13,24 +92,41 @@ npm install
 npm run dev:tanstack          # http://localhost:3765
 ```
 
-That runs Laravel's server on `127.0.0.1:8765` with `APP_FRONTEND=headless` and `APP_URL=http://localhost:3765` (over whatever `.env` says), its queue worker and its log, and this app's dev server on `localhost:3765`. `FRONTEND_PORT` and `LARAVEL_PORT` change the ports. The Inertia app's `composer dev` is left as it is, and the two can run side by side. They share one database and, since cookies don't keep ports apart, one session cookie on `localhost`: signing in or out in one signs you in or out in the other.
+That runs Laravel's server on `127.0.0.1:8765` with `APP_FRONTEND=headless` and `APP_URL=http://localhost:3765` (over whatever `.env` says), its queue worker and its log, and this app's dev server on `localhost:3765` (`scripts/dev.mjs`). `FRONTEND_PORT` and `LARAVEL_PORT` change the ports. The Inertia app's `composer dev` is left as it is, and the two can run side by side. They share one database and, since cookies don't keep ports apart, one session cookie on `localhost`: signing in or out in one signs you in or out in the other.
 
-Open the app as `localhost`, not `127.0.0.1`: passkeys need a secure context, and Keyring's relying party is `APP_URL`'s host. Emails go to `storage/logs/laravel.log`, which the command shows as it's written.
+Emails go to `storage/logs/laravel.log`, which the command shows as it's written.
 
-The checks:
+The checks, from `kits/tanstack-start`:
 
 ```bash
-cd kits/tanstack-start
 npm run types:check
 npm run build
-npm test                      # the proxy, the guards, where answers go, notices
+npm test
 ```
 
-Lint and format run from the root, with `npm run check`. CI runs all three in the monorepo job.
+Lint and format run from the root, with `npm run check`. CI runs all three in the monorepo job, then exports the kit and runs the export's checks (see [The export](#the-export)). The browser tests run against this kit with `npm run test:browser:tanstack` (see the root README's "Browser tests").
+
+### Shared components
+
+Everything that looks the same in both kits is written once, in `packages/ui-react`: the primitives, the sidebar and its nav, the breadcrumbs, the layouts (app, auth and settings), the text link, the appearance tabs and Keyring's settings components (sign-in methods, change password, recovery codes, devices, sessions, activity). The ones that link, post or read the page's props do it through `@keyringjs/ui-react/adapter`, which each app provides once:
+
+| From the adapter        | The Inertia app       | This app (`src/lib/router-adapter.tsx`)                                                                                                              |
+| ----------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Link`                  | Inertia's `Link`      | an anchor that navigates with TanStack Router, and with `as="button"`, a button that sends its method to Laravel (`/logout` signs out)               |
+| `Form`                  | Inertia's `Form`      | a form that posts its fields with Keyring's headless `useForm()`, which goes where the answer says                                                   |
+| `usePage()`             | Inertia's `usePage()` | `{ url, props }`: the location, and `/api/me` with the `status` and `statusMessage` flashed to the page                                              |
+| `router`                | Inertia's `router`    | `visit()` with the router (a URL on Laravel, such as a 423's `redirect`, goes to this app's page of that name), `reload()`, `delete()`, `flushAll()` |
+| `InertiaLinkProps` type | Inertia's             | the same shape                                                                                                                                       |
+
+The names are Inertia's, so the Inertia kit's export imports these from `@inertiajs/react` itself and has no adapter at all. The Inertia app wraps itself in `AdapterProvider` in `resources/js/app.tsx` (`resources/js/lib/adapter.tsx`), and this app in its root route. The shared components also call `dashboard()`, `edit()` and the like from `@keyringjs/ui-react/routes`, shaped like Wayfinder's (the Inertia kit's export uses its own Wayfinder routes), and import Keyring's helpers from `@keyringjs/keyring/react`, which here is `src/keyring/client.ts`: the headless entry, plus `continue` (see [Settings](#settings)).
+
+What stays in each app: the pages, which load their props their own way, the toaster, and the delete-account card, since deleting has to leave the page differently.
+
+<!-- @monorepo-only:end -->
 
 ## One origin
 
-The browser only ever talks to this app's server. It passes everything under `/backend` on to Laravel, without the prefix, and two paths as they are: `/.well-known/passkey-endpoints`, and `/images/emails/*`, the logo and icons in Keyring's emails, which start at this origin like every emailed link (the backend's [docs/headless-api.md](../../docs/headless-api.md) has the layout and every endpoint). Every request is same-origin, so there's no CORS, cookies are the origin's own, and Laravel's CSRF check passes on `Sec-Fetch-Site: same-origin`.
+The browser only ever talks to this app's server. It passes everything under `/backend` on to Laravel, without the prefix, and two paths as they are: `/.well-known/passkey-endpoints`, and `/images/emails/*`, the logo and icons in Keyring's emails, which start at this origin like every emailed link (the backend's `docs/headless-api.md` has the layout and every endpoint). Every request is same-origin, so there's no CORS, cookies are the origin's own, and Laravel's CSRF check passes on `Sec-Fetch-Site: same-origin`.
 
 The proxy is `src/server/proxy.ts`, called from the server entry (`src/server.ts`) before TanStack Start sees the request. It:
 
@@ -46,10 +142,10 @@ Laravel believes those four headers from loopback only (`TRUSTED_PROXIES` defaul
 
 | Variable                   | Default                 |                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | -------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LARAVEL_URL`              | `http://127.0.0.1:8000` | Where Laravel is, from this server. Required in production. `npm run dev:tanstack` sets it.                                                                                                                                                                                                                                                                                                                                                                               |
+| `LARAVEL_URL`              | `http://127.0.0.1:8000` | Where Laravel is, from this server: `php artisan serve`'s address. Required in production.                                                                                                                                                                                                                                                                                                                                                                                |
 | `FRONTEND_TRUSTED_PROXIES` | empty                   | Proxies in front of this server, such as nginx or Caddy, as addresses or CIDR ranges separated by commas. Only a trusted proxy's `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host` are believed: the browser's address is the rightmost one in `X-Forwarded-For` that isn't a trusted proxy. Left empty, no forwarded header anyone sends counts, and the browser's address is the socket's. An entry that's neither an address nor a range stops the server. |
-| `FRONTEND_URL`             | none                    | This app's own address, such as `https://example.com` (Laravel's `APP_URL`). `X-Forwarded-Host` and `X-Forwarded-Proto` always come from it, so a forged `Host` never reaches Laravel. Required in production. Without it (in development), they come from the request, or a trusted proxy. `npm run dev:tanstack` sets it.                                                                                                                                               |
-| `HOST`, `PORT`             | `localhost`, `3000`     | Where `npm start` listens. `npm start` runs with `NODE_ENV=production` unless it's set.                                                                                                                                                                                                                                                                                                                                                                                   |
+| `FRONTEND_URL`             | none                    | This app's own address, such as `https://example.com` (Laravel's `APP_URL`). `X-Forwarded-Host` and `X-Forwarded-Proto` always come from it, so a forged `Host` never reaches Laravel. Required in production. Without it (in development), they come from the request, or a trusted proxy.                                                                                                                                                                               |
+| `HOST`, `PORT`             | `localhost`, `3000`     | Where `npm start` listens. `npm start` runs with `NODE_ENV=production` unless it's set. The dev server listens on `localhost:3000`.                                                                                                                                                                                                                                                                                                                                       |
 
 Behind nginx on the same machine, say, set `FRONTEND_TRUSTED_PROXIES=127.0.0.1`, and have nginx set `X-Forwarded-For $proxy_add_x_forwarded_for` (the address nginx saw goes on the end, which is the one that counts). Caddy's `reverse_proxy` sets it itself. Without `FRONTEND_URL`, a trusted proxy's `X-Forwarded-Proto` and `X-Forwarded-Host` count too, their rightmost value: set `X-Forwarded-Proto $scheme` and `X-Forwarded-Host $http_host`.
 
@@ -96,7 +192,18 @@ The root route loads `GET /api/me` for every page, on the server and in the brow
 
 `?redirect=` only ever holds a path on this site, one that starts with a single `/` and has no control characters (`src/lib/local-path.ts`). A `redirect` in Keyring's answers is followed by its path only, under the same rule.
 
-Signing out (`src/keyring/sign-out.ts`) only leaves the page once `POST /logout` has worked, and forgets the sign-in alerts kept for the user. When it fails, the reason shows by the menu.
+Signing out (`src/keyring/sign-out.ts`) only leaves the page once `POST /logout` has worked, and forgets the sign-in alerts and the held page kept for the user. When it fails, the reason shows in a toast (or beside the button, on the verify-email pages).
+
+## Settings
+
+The settings pages are the Inertia kit's, loading their props from Laravel's `GET /settings/profile`, `/settings/security` and `/settings/appearance`, and writing with Keyring's JSON routes:
+
+- **Profile** changes the name (`PATCH /settings/profile`), starts and cancels an email change (`POST` and `DELETE /user/email`), resends the verification email, and deletes the account (`DELETE /settings/profile`). Deleting needs a verification from the last 15 minutes: without one, Laravel's `423` goes to `/confirm` and back, and once it's done (a `204`) the app goes to the front page and forgets what it kept.
+- **Security** needs that verification to open at all. It adds a passkey or a security key (the browser's own prompt), an authenticator app (its QR code, then a code) and recovery codes, renames, removes and replaces them, changes the password, and lists devices, sessions and the security log, with "Sign out everywhere else". A user held to add a second factor or to choose a new password sees why, and the rest of the app stays closed until they have.
+
+Keyring's helpers (`enroll()`, `removeAuthenticator()`, `endSession()` and the rest) and the forms send their requests with `json()`, so CSRF and the `/backend` base apply. A `423` from any of them goes to `/confirm` and back to the page, a validation error shows on its field or in a toast, and an answer that stays on the page loads the page's data again and shows Keyring's message, as the Inertia app's redirect back does.
+
+Keyring only gives `continue`, the page a held user was going to, to an app whose pages it serves. So this app keeps that page itself when a hold sends the user to Security (a cookie for the browser's session, `keyring_intended`, `__Host-` and Secure over HTTPS), and adding a passkey, a security key or an authenticator app hands it back as `continue` (`src/keyring/client.ts`): once the recovery codes are saved, the user carries on there.
 
 ### Where answers go
 
@@ -106,33 +213,20 @@ What the Inertia app reads from the session after a redirect, this app carries t
 
 Tab titles end with the app's name, `APP_NAME` from `/api/me`.
 
+<!-- @monorepo-only:start -->
+
+## The export
+
+`node bin/export-kit.mjs tanstack-start <out>` builds the kit's repository from [`kit.json`](kit.json): the backend at the root, minus the Inertia frontend (`resources/js`, `resources/css`, the Vite and TypeScript config) and Wayfinder, and this app in `frontend/`, with `@keyringjs/theme` and `@keyringjs/ui-react` copied into its `src/` and its imports rewritten to `@/...` there. `frontend/` gets its own `package-lock.json`, made from the monorepo's with the versions this workspace has. The root's `package.json` only runs `frontend/`'s scripts, and `.env.example` gets `APP_FRONTEND=headless`, `APP_URL` and `FRONTEND_URL` at `http://localhost:3000`.
+
 ## The Keyring package
 
-The kit needs `@keyringjs/keyring` 0.2 for its headless entry point, which isn't published yet. `package.json` asks for `^0.2.0`. Until it's out, link a checkout of Keyring, built, the way the root README's "Working on Keyring Itself" says, from the repository's root:
+The kit needs `@keyringjs/keyring` 0.2 for its headless entry point, which isn't published yet, and the backend Keyring 0.4. `package.json` asks for `^0.2.0`. Until it's out, link a checkout of Keyring, built, the way the root README's "Working on Keyring Itself" says, from the repository's root:
 
 ```bash
 npm install /path/to/keyring/js -w kits/tanstack-start
 ```
 
-That rewrites `kits/tanstack-start/package.json` and `package-lock.json` to point at the checkout. Don't commit either. A linked package brings its own `node_modules`, so `vite.config.ts` dedupes React and bundles the package for the server, and lets Vite serve files from wherever it really is.
+That rewrites `kits/tanstack-start/package.json` and `package-lock.json` to point at the checkout. Don't commit either. A linked package brings its own `node_modules`, so `vite.config.ts` dedupes React and Keyring, bundles them for the server, and lets Vite serve files from wherever it really is.
 
-## Layout
-
-```
-kits/tanstack-start/
-├── server.mjs              # the production server (srvx): npm run build && npm start
-├── scripts/dev.mjs         # npm run dev:tanstack: Laravel and this app together
-├── vite.config.ts
-└── src/
-    ├── server.ts           # the server entry: the proxy, then TanStack Start
-    ├── server/             # the proxy, its settings, and the server's reads from Laravel
-    ├── router.tsx
-    ├── routes/             # the pages (file routes), _guest and _app guarding them
-    ├── keyring/            # navigate, notices and alerts, requests, the challenge page, factors
-    ├── layouts/            # auth, app (sidebar) and settings
-    ├── components/         # the app shell's pieces that link with TanStack Router
-    ├── lib/
-    └── styles.css          # the shared theme, and an @source for packages/ui-react
-```
-
-The rest is shared with the Inertia app, from `@keyringjs/ui-react`: the primitives, the router-free components (inputs, status note, logo, heading, user info, the content and header frames of the app shell), the hooks (appearance, initials, mobile navigation), the challenge's factor components (`keyring/factors`, written against what Keyring's Inertia and headless hooks have in common) and `keyring/format` (`ago()`, the alerts' wording). The layouts, the sidebar and its nav, breadcrumbs and links are still copies, with TanStack Router's `Link`.
+<!-- @monorepo-only:end -->

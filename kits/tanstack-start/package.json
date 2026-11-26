@@ -5,6 +5,8 @@
     "scripts": {
         "dev": "vp dev",
         "build": "vp build",
+        "check": "vp check",
+        "check:fix": "vp check --fix",
         "start": "node server.mjs",
         "test": "vp test",
         "types:check": "tsc --noEmit"

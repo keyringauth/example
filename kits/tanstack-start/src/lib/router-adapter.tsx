@@ -41,8 +41,9 @@ import { clearAlerts, takeNotice } from '@/keyring/notices';
 import { useSignOut } from '@/keyring/sign-out';
 
 /**
- * The shared components' router (@keyringjs/ui-react/adapter), for this
- * app: TanStack Router's navigation, Keyring's headless forms and
+ * The router the shared components (the sidebar, the layouts, Keyring's
+ * settings components) link and post through, the adapter they import, for
+ * this app: TanStack Router's navigation, Keyring's headless forms and
  * request(), and the toaster. It stands in for what Inertia does for the
  * Inertia app:
  *

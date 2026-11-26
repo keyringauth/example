@@ -132,7 +132,10 @@ jobs:
                   retention-days: 7
 
             # What `laravel new --using` and `composer create-project` do, then
-            # the kit's own checks.
+            # the kit's own checks. A headless kit's frontend is its own npm
+            # package in frontend/, with its own lockfile: the installer's
+            # post-create-project hook installs it, and the root's scripts
+            # (build, test, check, types:check) run its.
             - name: Install
               working-directory: ${{ env.EXPORT }}
               run: |
@@ -141,6 +144,9 @@ jobs:
                   composer run post-root-package-install
                   php artisan key:generate
                   npm ci
+                  if [ -f frontend/package.json ]; then
+                      npm ci --prefix frontend
+                  fi
 
             - name: Build
               working-directory: ${{ env.EXPORT }}

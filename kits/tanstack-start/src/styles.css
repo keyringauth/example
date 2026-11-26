@@ -5,5 +5,4 @@
 @import '@keyringjs/theme/fonts.css';
 @import '@keyringjs/theme';
 
-/* The shared components, which live outside this app's directory. */
-@source '../../../packages/ui-react/src';
+@source '../../../packages/ui-react/src'; /* @monorepo-only (the shared components, outside this app) */

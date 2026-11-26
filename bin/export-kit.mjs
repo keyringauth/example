@@ -23,8 +23,11 @@
  *      for inlined files under the entry's `unformatted` paths.
  *   5. Apply `composer` and `package` to composer.json and package.json as
  *      JSON merge patches (RFC 7396: null removes a key), and `env` to
- *      .env.example.
- *   6. Prepend the kit's `readme` to the README.
+ *      .env.example. A headless kit's `frontend` is an npm package of its
+ *      own: it gets the dependencies of what's inlined into it, its own
+ *      `package` patch, and only its files get those packages' imports.
+ *   6. Prepend the kit's `readme`, without its monorepo-only text, to the
+ *      README.
  *   7. Refuse to finish while any file still names a workspace package, or
  *      mentions anything in the kit's `forbid` list, in its text or its path:
  *      what it leaves out, like the monorepo's demo, which no exported file
@@ -32,7 +35,8 @@
  *   8. Update package-lock.json and composer.lock to match, without moving
  *      any version: packages the kit removed leave the locks, and nothing
  *      else changes (needs npm and composer; --skip-lock leaves them as
- *      copied).
+ *      copied). A `frontend` gets a package-lock.json of its own, made from
+ *      the monorepo's, with the versions its workspace has there.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -313,6 +317,42 @@ function findLeftovers(out, files, names) {
     return leftovers;
 }
 
+/**
+ * A lockfile for one workspace of the monorepo as a project of its own,
+ * from the monorepo's: what's installed for the workspace itself (under
+ * `<workspace>/node_modules`) and for the packages inlined into it, over
+ * what's hoisted to the root, at the same paths it would have on its own.
+ * Workspace links are left out. `npm install --package-lock-only` then
+ * drops what the project doesn't use and fills in its root entry, without
+ * moving a version.
+ */
+export function workspaceLock(lock, workspaces) {
+    const packages = { '': {} };
+    const nested = workspaces.map((workspace) => `${workspace}/node_modules/`);
+
+    for (const [key, entry] of Object.entries(lock.packages ?? {})) {
+        if (key.startsWith('node_modules/') && !entry.link) {
+            packages[key] = entry;
+        }
+    }
+
+    // The workspace's own come last, so they win over what's hoisted.
+    for (const prefix of nested.toReversed()) {
+        for (const [key, entry] of Object.entries(lock.packages ?? {})) {
+            if (key.startsWith(prefix) && !entry.link) {
+                packages[`node_modules/${key.slice(prefix.length)}`] = entry;
+            }
+        }
+    }
+
+    return {
+        name: lock.name,
+        lockfileVersion: lock.lockfileVersion ?? 3,
+        requires: true,
+        packages,
+    };
+}
+
 export function exportKit({
     root = repositoryRoot,
     kit: kitName,
@@ -335,8 +375,29 @@ export function exportKit({
         composer: {},
         package: {},
         env: {},
+        frontend: null,
         ...readJson(manifestPath),
     };
+    const { frontend } = kit;
+
+    if (
+        frontend !== null &&
+        (typeof frontend.dir !== 'string' ||
+            !/^[a-z0-9][a-z0-9._-]*\/$/i.test(frontend.dir) ||
+            typeof frontend.workspace !== 'string')
+    ) {
+        fail(
+            'frontend needs a `dir` (one directory, with a trailing /) and ' +
+                'the `workspace` it comes from',
+        );
+    }
+
+    // The npm packages the export has: the app at the root, and a headless
+    // kit's frontend in its directory, each with its own package.json and
+    // lockfile. A file belongs to the one whose directory it's in.
+    const apps = frontend ? ['', frontend.dir] : [''];
+    const appOf = (file) =>
+        frontend && file.startsWith(frontend.dir) ? frontend.dir : '';
 
     if (kit.name !== kitName) {
         fail(`kits/${kitName}/kit.json says its name is "${kit.name}"`);
@@ -398,12 +459,15 @@ export function exportKit({
               )
         : [];
 
-    const importRules = {};
+    const importRules = Object.fromEntries(apps.map((app) => [app, {}]));
     const inlined = new Set();
     // Inlined files the formatter leaves alone, as the monorepo's does
     // (shadcn's primitives), even when their imports change.
     const unformatted = new Set();
-    const inlinedDependencies = {};
+    const inlinedDependencies = Object.fromEntries(
+        apps.map((app) => [app, {}]),
+    );
+    const inlinedWorkspaces = [];
 
     for (const entry of kit.inline) {
         const sources = files.filter(
@@ -440,7 +504,11 @@ export function exportKit({
             }
         }
 
-        Object.assign(importRules, entry.imports ?? {});
+        // Its imports are rewritten, and its dependencies added, in the
+        // package it's inlined into.
+        const app = appOf(entry.to);
+
+        Object.assign(importRules[app], entry.imports ?? {});
 
         const packageDir = path.join(
             packagesDir,
@@ -454,7 +522,11 @@ export function exportKit({
             );
         }
 
-        Object.assign(inlinedDependencies, manifest.dependencies ?? {});
+        Object.assign(inlinedDependencies[app], manifest.dependencies ?? {});
+
+        if (app !== '') {
+            inlinedWorkspaces.push(path.relative(root, packageDir));
+        }
     }
 
     // 3. The kit's own files, over the top.
@@ -503,7 +575,7 @@ export function exportKit({
 
         if (/\.(c|m)?(j|t)sx?$|\.vue$|\.css$/.test(file)) {
             const before = text;
-            text = rewriteImports(text, importRules);
+            text = rewriteImports(text, importRules[appOf(file)]);
 
             if (text !== before && !unformatted.has(file)) {
                 rewritten.push(file);
@@ -542,34 +614,49 @@ export function exportKit({
 
     writeJson(composerPath, composerAfter);
 
-    const packagePath = path.join(out, 'package.json');
-    const pkg = readJson(packagePath);
+    for (const app of apps) {
+        const packagePath = path.join(out, app, 'package.json');
 
-    delete pkg.workspaces;
-
-    for (const section of [
-        'dependencies',
-        'devDependencies',
-        'optionalDependencies',
-    ]) {
-        for (const name of workspaceNames) {
-            delete pkg[section]?.[name];
+        if (!fs.existsSync(packagePath)) {
+            fail(`${app}package.json: the export has none`);
         }
-    }
 
-    pkg.dependencies ??= {};
+        const pkg = readJson(packagePath);
 
-    for (const [name, range] of Object.entries(inlinedDependencies)) {
-        if (!pkg.dependencies[name] && !pkg.devDependencies?.[name]) {
-            pkg.dependencies[name] = range;
+        delete pkg.workspaces;
+
+        for (const section of [
+            'dependencies',
+            'devDependencies',
+            'optionalDependencies',
+        ]) {
+            for (const name of workspaceNames) {
+                delete pkg[section]?.[name];
+            }
         }
+
+        pkg.dependencies ??= {};
+
+        for (const [name, range] of Object.entries(inlinedDependencies[app])) {
+            if (!pkg.dependencies[name] && !pkg.devDependencies?.[name]) {
+                pkg.dependencies[name] = range;
+            }
+        }
+
+        pkg.dependencies = Object.fromEntries(
+            Object.entries(pkg.dependencies).sort(([a], [b]) =>
+                a.localeCompare(b),
+            ),
+        );
+
+        writeJson(
+            packagePath,
+            mergePatch(
+                pkg,
+                app === '' ? kit.package : (frontend.package ?? {}),
+            ),
+        );
     }
-
-    pkg.dependencies = Object.fromEntries(
-        Object.entries(pkg.dependencies).sort(([a], [b]) => a.localeCompare(b)),
-    );
-
-    writeJson(packagePath, mergePatch(pkg, kit.package));
 
     const envPath = path.join(out, '.env.example');
 
@@ -582,9 +669,12 @@ export function exportKit({
 
     // 6. The README.
     if (kit.readme) {
-        const intro = fs
-            .readFileSync(path.join(root, kit.readme), 'utf8')
-            .trimEnd();
+        // The kit's README is also its page in the monorepo, so it can
+        // have monorepo-only sections too.
+        const intro = stripMonorepoOnly(
+            fs.readFileSync(path.join(root, kit.readme), 'utf8'),
+            kit.readme,
+        ).trimEnd();
         const readmePath = path.join(out, 'README.md');
         const body = fs.existsSync(readmePath)
             ? fs.readFileSync(readmePath, 'utf8').trimStart()
@@ -656,14 +746,37 @@ export function exportKit({
         lock.name = (kit.repository ?? `starter-${kit.name}`).split('/').pop();
         writeJson(lockPath, lock);
 
-        const lockLeftovers = findLeftovers(
-            out,
-            ['package-lock.json'],
-            workspaceNames,
-        );
+        // A headless kit's frontend: its workspace's part of the monorepo's
+        // lock, as a lock of its own.
+        if (frontend) {
+            const frontendDir = path.join(out, frontend.dir);
+            const frontendLock = path.join(frontendDir, 'package-lock.json');
+
+            writeJson(
+                frontendLock,
+                workspaceLock(readJson(path.join(root, 'package-lock.json')), [
+                    frontend.workspace,
+                    ...inlinedWorkspaces,
+                ]),
+            );
+            run(
+                'npm',
+                [
+                    'install',
+                    '--package-lock-only',
+                    '--ignore-scripts',
+                    '--no-audit',
+                    '--no-fund',
+                ],
+                frontendDir,
+            );
+        }
+
+        const lockfiles = apps.map((app) => `${app}package-lock.json`);
+        const lockLeftovers = findLeftovers(out, lockfiles, workspaceNames);
 
         if (lockLeftovers.length > 0) {
-            fail(`package-lock.json still links ${lockLeftovers.join(', ')}`);
+            fail(`these lockfiles still link ${lockLeftovers.join(', ')}`);
         }
 
         run(

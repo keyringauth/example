@@ -38,7 +38,8 @@
         "maizzle",
         "Maizzle",
         "keyring.test",
-        "Keyring Example"
+        "Keyring Example",
+        "playwright"
     ],
     "copy": [
         {
@@ -107,6 +108,7 @@
         "scripts": {
             "dev:tanstack": null,
             "test:browser:tanstack": null,
+            "test:browser:screenshots": null,
             "test:browser": null,
             "test:browser:octane": null,
             "emails": null,

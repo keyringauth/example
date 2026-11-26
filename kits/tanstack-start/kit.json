@@ -44,7 +44,8 @@
         "keyring.test",
         "Keyring Example",
         "dev:tanstack",
-        "kits/tanstack-start"
+        "kits/tanstack-start",
+        "playwright"
     ],
     "frontend": {
         "dir": "frontend/",
@@ -188,6 +189,7 @@
             "test": "npm test --prefix frontend",
             "test:browser": null,
             "test:browser:tanstack": null,
+            "test:browser:screenshots": null,
             "test:browser:octane": null,
             "emails": null,
             "emails:dev": null,

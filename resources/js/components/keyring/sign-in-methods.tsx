@@ -22,7 +22,7 @@ import { useRef, useState } from 'react';
 import ChangePassword from '@/components/keyring/change-password';
 import RecoveryCodesDialog from '@/components/keyring/recovery-codes-dialog';
 import RowIcon from '@/components/keyring/row-icon';
-import CodeInput from '@/components/code-input';
+import CodeInput from '@keyringjs/ui-react/components/code-input';
 import { Badge } from '@keyringjs/ui-react/badge';
 import { Button } from '@keyringjs/ui-react/button';
 import { Checkbox } from '@keyringjs/ui-react/checkbox';

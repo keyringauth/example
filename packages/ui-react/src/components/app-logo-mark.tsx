@@ -1,4 +1,4 @@
-import AppLogoIcon from '@/components/app-logo-icon';
+import AppLogoIcon from '@keyringjs/ui-react/components/app-logo-icon';
 import { cn } from '@keyringjs/ui-react/utils';
 
 /**

@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import type { PropsWithChildren } from 'react';
-import Heading from '@/components/heading';
+import Heading from '@keyringjs/ui-react/components/heading';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { toUrl } from '@/lib/url';
 import { cn } from '@keyringjs/ui-react/utils';

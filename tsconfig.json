@@ -112,6 +112,9 @@
             // Where shadcn's CLI writes new primitives (components.json).
             "@keyringjs/ui-react/utils": ["./packages/ui-react/src/lib/utils"],
             "@keyringjs/ui-react/hooks/*": ["./packages/ui-react/src/hooks/*"],
+            "@keyringjs/ui-react/components/*": [
+                "./packages/ui-react/src/components/*"
+            ],
             "@keyringjs/ui-react/*": [
                 "./packages/ui-react/src/components/ui/*"
             ],

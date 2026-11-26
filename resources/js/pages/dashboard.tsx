@@ -3,7 +3,7 @@ import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ago } from '@/components/keyring/sign-in-methods';
 import { Alert, AlertDescription, AlertTitle } from '@keyringjs/ui-react/alert';
-import StatusMessage from '@/components/status-message';
+import StatusMessage from '@keyringjs/ui-react/components/status-message';
 import { PlaceholderPattern } from '@keyringjs/ui-react/placeholder-pattern';
 import { dashboard } from '@/routes';
 import { edit as editSecurity } from '@/routes/security';

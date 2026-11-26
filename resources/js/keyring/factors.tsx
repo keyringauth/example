@@ -1,8 +1,8 @@
 import type { Challenge, FactorComponent } from '@keyringjs/keyring/react';
 import { useEffect, useRef } from 'react';
-import CodeInput from '@/components/code-input';
-import InputError from '@/components/input-error';
-import PasswordInput from '@/components/password-input';
+import CodeInput from '@keyringjs/ui-react/components/code-input';
+import InputError from '@keyringjs/ui-react/components/input-error';
+import PasswordInput from '@keyringjs/ui-react/components/password-input';
 import { Button } from '@keyringjs/ui-react/button';
 import { Input } from '@keyringjs/ui-react/input';
 import { Label } from '@keyringjs/ui-react/label';

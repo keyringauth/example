@@ -2,12 +2,13 @@
     "name": "@keyringjs/ui-react",
     "version": "0.0.0",
     "private": true,
-    "description": "The shadcn/ui primitives every React starter kit shares: no router or Inertia imports.",
+    "description": "The shadcn/ui primitives, and the app components built on them, that every React starter kit shares: no router or Inertia imports.",
     "type": "module",
     "sideEffects": false,
     "exports": {
         "./utils": "./src/lib/utils.ts",
         "./hooks/*": "./src/hooks/*.ts",
+        "./components/*": "./src/components/*.tsx",
         "./*": "./src/components/ui/*.tsx"
     },
     "dependencies": {

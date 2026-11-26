@@ -1,6 +1,6 @@
 import { Form, Head } from '@inertiajs/react';
-import InputError from '@/components/input-error';
-import PasswordInput from '@/components/password-input';
+import InputError from '@keyringjs/ui-react/components/input-error';
+import PasswordInput from '@keyringjs/ui-react/components/password-input';
 import TextLink from '@/components/text-link';
 import { Button } from '@keyringjs/ui-react/button';
 import { Input } from '@keyringjs/ui-react/input';

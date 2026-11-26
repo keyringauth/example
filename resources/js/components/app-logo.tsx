@@ -1,5 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import AppLogoMark from '@/components/app-logo-mark';
+import AppLogoMark from '@keyringjs/ui-react/components/app-logo-mark';
 
 export default function AppLogo() {
     const { name } = usePage().props;

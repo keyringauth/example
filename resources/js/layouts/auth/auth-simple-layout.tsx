@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import AppLogoMark from '@/components/app-logo-mark';
+import AppLogoMark from '@keyringjs/ui-react/components/app-logo-mark';
 import { home } from '@/routes';
 import type { AuthLayoutProps } from '@/types';
 

@@ -1,7 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { BookOpen, LayoutGrid, Menu, Search } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
-import AppLogoIcon from '@/components/app-logo-icon';
+import AppLogoIcon from '@keyringjs/ui-react/components/app-logo-icon';
 import { Breadcrumbs } from '@/components/breadcrumbs';
 import { headerLinks } from '@/demo/nav'; // @monorepo-only
 import {

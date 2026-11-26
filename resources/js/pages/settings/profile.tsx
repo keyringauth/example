@@ -1,8 +1,8 @@
 import { Form, Head, Link, router, usePage } from '@inertiajs/react';
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import DeleteUser from '@/components/delete-user';
-import InputError from '@/components/input-error';
-import StatusMessage from '@/components/status-message';
+import InputError from '@keyringjs/ui-react/components/input-error';
+import StatusMessage from '@keyringjs/ui-react/components/status-message';
 import { Button } from '@keyringjs/ui-react/button';
 import { Input } from '@keyringjs/ui-react/input';
 import {

@@ -389,6 +389,50 @@ void describe('exportKit', () => {
         }
     });
 
+    void test('refuses a file that still mentions what the kit forbids', () => {
+        const manifest = JSON.parse(
+            fs.readFileSync(path.join(root, 'kits/demo/kit.json'), 'utf8'),
+        );
+        write('kits/demo/kit.json', {
+            ...manifest,
+            exclude: [...manifest.exclude, 'app/Demo/'],
+            forbid: ['App\\Demo\\'],
+        });
+        write('app/Demo/Thing.php', '<?php namespace App\\Demo;\n');
+        write(
+            'app/Http/Kept.php',
+            '<?php\nuse App\\Demo\\Thing; // @monorepo-only\n',
+        );
+        track();
+
+        try {
+            // Tagged, the reference goes with the export.
+            const out = exportTo(path.join(tmp, 'forbid-tagged'));
+            assert.ok(!fs.existsSync(path.join(out, 'app/Demo')));
+            assert.equal(read(out, 'app/Http/Kept.php'), '<?php\n');
+
+            // Untagged, it stays, and the export refuses to finish.
+            write('app/Http/Kept.php', '<?php\nuse App\\Demo\\Thing;\n');
+            track();
+
+            assert.throws(
+                () => exportTo(path.join(tmp, 'forbid-leftover')),
+                (error) =>
+                    error instanceof ExportError &&
+                    error.message.includes('app/Http/Kept.php (App\\Demo\\)'),
+            );
+        } finally {
+            write('kits/demo/kit.json', manifest);
+            execFileSync(
+                'git',
+                ['rm', '-q', '-r', '--cached', 'app/Demo', 'app/Http'],
+                { cwd: root },
+            );
+            fs.rmSync(path.join(root, 'app'), { recursive: true });
+            track();
+        }
+    });
+
     void test('only writes outside the repository', () => {
         assert.throws(
             () => exportTo(path.join(root, 'build')),

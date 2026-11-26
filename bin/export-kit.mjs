@@ -23,7 +23,9 @@
  *      JSON merge patches (RFC 7396: null removes a key), and `env` to
  *      .env.example.
  *   6. Prepend the kit's `readme` to the README.
- *   7. Refuse to finish while any file still names a workspace package.
+ *   7. Refuse to finish while any file still names a workspace package, or
+ *      mentions anything in the kit's `forbid` list: what it leaves out, like
+ *      the monorepo's demo, which no exported file may still reach.
  *   8. Update package-lock.json and composer.lock to match, without moving
  *      any version: packages the kit removed leave the locks, and nothing
  *      else changes (needs npm and composer; --skip-lock leaves them as
@@ -270,8 +272,8 @@ function run(command, args, cwd) {
     execFileSync(command, args, { cwd, stdio: 'inherit' });
 }
 
-/** Lists the files that still name a workspace package. */
-function findLeftovers(out, files, workspaceNames) {
+/** Lists the files that still contain any of `names`, with the name. */
+function findLeftovers(out, files, names) {
     const leftovers = [];
 
     for (const file of files) {
@@ -289,7 +291,7 @@ function findLeftovers(out, files, workspaceNames) {
 
         const text = buffer.toString('utf8');
 
-        for (const name of workspaceNames) {
+        for (const name of names) {
             if (text.includes(name)) {
                 leftovers.push(`${file} (${name})`);
             }
@@ -315,6 +317,7 @@ export function exportKit({
 
     const kit = {
         exclude: [],
+        forbid: [],
         copy: [],
         inline: [],
         composer: {},
@@ -563,17 +566,28 @@ export function exportKit({
     }
 
     // 7. Nothing may still name a workspace package, in any form: quoted,
-    // in a template literal, in an unquoted CSS url(), or in prose.
-    const leftovers = findLeftovers(
-        out,
-        [...written].filter((file) => !/\.lock$|-lock\.json$/.test(file)),
-        workspaceNames,
+    // in a template literal, in an unquoted CSS url(), or in prose. Nor may
+    // anything mention what the kit forbids: what it excluded, which
+    // whatever still reaches for would break without.
+    const exported = [...written].filter(
+        (file) => !/\.lock$|-lock\.json$/.test(file),
     );
+    const leftovers = findLeftovers(out, exported, workspaceNames);
 
     if (leftovers.length > 0) {
         fail(
             'these files still name workspace packages, so add an inline ' +
                 `entry or import rule for them:\n  ${leftovers.join('\n  ')}`,
+        );
+    }
+
+    const forbidden = findLeftovers(out, exported, kit.forbid);
+
+    if (forbidden.length > 0) {
+        fail(
+            "these files still mention what the kit's forbid list leaves " +
+                'out, so tag those lines @monorepo-only or exclude the ' +
+                `files:\n  ${forbidden.join('\n  ')}`,
         );
     }
 

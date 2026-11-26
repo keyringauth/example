@@ -2,15 +2,20 @@
 
 namespace Tests\Feature\Headless;
 
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cookie\CookieValuePrefix;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 use Keyring\Devices\DeviceManager;
+use Keyring\Enums\Assurance;
+use Keyring\Facades\Keyring;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
@@ -58,6 +63,124 @@ class HeadlessModeTest extends TestCase
         ));
     }
 
+    public function test_the_verification_email_opens_the_frontend()
+    {
+        Notification::fake();
+
+        $this->postJson(route('register.store'), [
+            'name' => 'Taylor',
+            'email' => 'taylor@example.com',
+            'password' => 'a-long-new-passphrase',
+            'password_confirmation' => 'a-long-new-passphrase',
+        ])->assertSuccessful();
+
+        $user = User::query()->where('email', 'taylor@example.com')->sole();
+
+        Notification::assertSentTo($user, VerifyEmail::class, fn (VerifyEmail $notification) => str_starts_with(
+            $notification->toMail($user)->actionUrl,
+            'https://app.example.test/email/verify/'.$user->id.'/',
+        ));
+    }
+
+    /**
+     * Anything but JSON is a 404, an Inertia visit included: there's no
+     * Inertia app to answer.
+     */
+    public function test_an_inertia_visit_gets_a_404()
+    {
+        $inertia = [
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => (string) (new HandleInertiaRequests)->version(Request::create('/')),
+            'X-Requested-With' => 'XMLHttpRequest',
+            'Accept' => 'text/html, application/xhtml+xml',
+        ];
+
+        $this->withHeaders($inertia)->get(route('home'))->assertNotFound();
+        $this->withHeaders($inertia)->get(route('login'))->assertNotFound();
+
+        $this->actingAs(User::factory()->withSecondFactor()->create());
+
+        $this->withHeaders($inertia)->get(route('dashboard'))->assertNotFound();
+    }
+
+    /**
+     * A request that isn't JSON from a guest or a held user is sent on,
+     * as Laravel and Keyring send anyone: a guest to /login, a held user to
+     * the frontend's security page. Only the rest get the 404.
+     */
+    public function test_a_page_visit_from_a_guest_or_a_held_user_is_redirected()
+    {
+        $this->get(route('dashboard'))->assertRedirect(route('login'));
+
+        $this->actingAs(User::factory()->create())->withAssurance(Assurance::AAL1)
+            ->get(route('dashboard'))
+            ->assertRedirect('https://app.example.test/settings/security');
+    }
+
+    /**
+     * Only the security page's JSON and /api/me are let through a hold, so
+     * a held user can't write anything else, nor see the other settings
+     * (the security page itself still asks for a recent verification).
+     */
+    public function test_a_user_held_to_add_a_second_factor_can_only_read_the_security_page_and_api_me()
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user)->withAssurance(Assurance::AAL1);
+
+        $this->patchJson(route('profile.update'), ['name' => 'Mallory'])
+            ->assertForbidden()
+            ->assertJsonPath('status', 'enroll-first');
+        $this->deleteJson(route('profile.destroy'))
+            ->assertForbidden()
+            ->assertJsonPath('status', 'enroll-first');
+        $this->getJson(route('appearance.edit'))
+            ->assertForbidden()
+            ->assertJsonPath('status', 'enroll-first');
+        $this->getJson(route('security.edit'))->assertOk();
+        $this->getJson(route('api.me'))->assertOk();
+
+        $this->assertNotSame('Mallory', $user->refresh()->name);
+    }
+
+    public function test_a_user_held_to_change_their_password_can_only_read_the_security_page_and_api_me()
+    {
+        $user = User::factory()->withSecondFactor()->create();
+        Keyring::requirePasswordChange($user, 'Reported phished.');
+        $this->actingAs($user)->withAssurance(Assurance::AAL2);
+
+        $this->patchJson(route('profile.update'), ['name' => 'Mallory'])
+            ->assertForbidden()
+            ->assertJsonPath('status', 'change-password');
+        $this->getJson(route('appearance.edit'))
+            ->assertForbidden()
+            ->assertJsonPath('status', 'change-password');
+        $this->getJson(route('security.edit'))->assertOk();
+        $this->getJson(route('api.me'))->assertOk();
+
+        $this->assertNotSame('Mallory', $user->refresh()->name);
+    }
+
+    /**
+     * When Keyring ends the session, /api/me says so once with the
+     * signed-out 401, then answers as it does for any guest.
+     */
+    public function test_api_me_answers_signed_out_once_when_keyring_ends_the_session()
+    {
+        $user = User::factory()->create();
+        $this->postJson(route('login.store'), ['email' => $user->email, 'password' => 'password'])->assertOk();
+        $this->getJson(route('api.me'))->assertOk()->assertJsonPath('auth.user.id', $user->id);
+
+        // Two hours unused ends a session.
+        $this->travel(3)->hours();
+
+        $this->getJson(route('api.me'))
+            ->assertUnauthorized()
+            ->assertJsonPath('status', 'signed-out')
+            ->assertJsonPath('page', 'login');
+
+        $this->getJson(route('api.me'))->assertOk()->assertJsonPath('auth.user', null);
+    }
+
     public function test_the_apps_pages_only_answer_json()
     {
         $this->get(route('home'))->assertNotFound();
@@ -96,9 +219,11 @@ class HeadlessModeTest extends TestCase
         $this->actingAs(User::factory()->withSecondFactor()->create());
 
         $this->get(route('appearance.edit'))->assertNotFound();
-        $this->getJson(route('appearance.edit'))
-            ->assertOk()
-            ->assertExactJson(['page' => 'settings/appearance', 'props' => []]);
+        // An object, not an array: assertExactJson can't tell {} from [].
+        $this->assertSame(
+            '{"page":"settings\\/appearance","props":{}}',
+            $this->getJson(route('appearance.edit'))->assertOk()->getContent(),
+        );
 
         $this->get('/settings')->assertNotFound();
         $this->getJson('/settings')->assertNotFound();
@@ -247,7 +372,15 @@ class HeadlessModeTest extends TestCase
     {
         $user = User::factory()->unverified()->withSecondFactor()->create();
 
-        $this->actingAs($user)->getJson(route('dashboard'))->assertUnauthorized();
+        // Signing in is refused as if the password were wrong, so there's
+        // no session, and a verified route answers Laravel's plain 401.
+        $this->postJson(route('login.store'), ['email' => $user->email, 'password' => 'password'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('email');
+        $this->assertGuest();
+        $this->getJson(route('dashboard'))
+            ->assertUnauthorized()
+            ->assertExactJson(['message' => 'Unauthenticated.']);
 
         config(['keyring.registration.reveal_taken' => true]);
 

@@ -2,11 +2,14 @@
 
 namespace Tests\Feature\Headless;
 
+use Throwable;
+
 /**
  * Runs the app as a headless kit's .env would: APP_FRONTEND=headless, with
  * the frontend on https://app.example.test. Set before the app boots, so
  * the config files and service providers read them, and put back as they
- * were afterwards (phpunit.xml pins the Inertia defaults).
+ * were afterwards, even when the app fails to boot (phpunit.xml pins the
+ * Inertia defaults).
  */
 trait RunsHeadless
 {
@@ -39,13 +42,29 @@ trait RunsHeadless
             putenv("{$key}={$value}");
         }
 
-        parent::setUp();
+        // The app has to boot with them, so they're set first. If booting
+        // fails, PHPUnit skips tearDown(), so they're put back here, or
+        // they'd leak into the next tests in this process.
+        try {
+            parent::setUp();
+        } catch (Throwable $e) {
+            $this->restoreEnvBeforeHeadless();
+
+            throw $e;
+        }
     }
 
     protected function tearDown(): void
     {
-        parent::tearDown();
+        try {
+            parent::tearDown();
+        } finally {
+            $this->restoreEnvBeforeHeadless();
+        }
+    }
 
+    private function restoreEnvBeforeHeadless(): void
+    {
         foreach ($this->envBeforeHeadless as $key => $before) {
             if ($before['env'] === null) {
                 unset($_ENV[$key]);

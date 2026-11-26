@@ -45,10 +45,14 @@ class PagesAsJsonTest extends TestCase
 
     public function test_the_appearance_page_has_no_props()
     {
-        $this->actingAs(User::factory()->withSecondFactor()->create())
-            ->getJson(route('appearance.edit'))
-            ->assertOk()
-            ->assertExactJson(['page' => 'settings/appearance', 'props' => []]);
+        // An object, not an array: assertExactJson can't tell {} from [].
+        $this->assertSame(
+            '{"page":"settings\\/appearance","props":{}}',
+            $this->actingAs(User::factory()->withSecondFactor()->create())
+                ->getJson(route('appearance.edit'))
+                ->assertOk()
+                ->getContent(),
+        );
 
         $this->get(route('appearance.edit'))
             ->assertOk()

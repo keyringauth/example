@@ -21,11 +21,10 @@ describe('where an answer goes', () => {
                 to({ status: 'authenticated' }),
                 '/login?redirect=%2Fsettings%2Fprofile',
             ),
-        ).toEqual({ href: '/settings/profile', external: false });
-        expect(targetFor(to({ status: 'authenticated' }), '/login')).toEqual({
-            href: '/dashboard',
-            external: false,
-        });
+        ).toEqual('/settings/profile');
+        expect(targetFor(to({ status: 'authenticated' }), '/login')).toEqual(
+            '/dashboard',
+        );
     });
 
     test('only a local path is followed from ?redirect=', () => {
@@ -40,7 +39,7 @@ describe('where an answer goes', () => {
                     to({ status: 'authenticated' }),
                     `/login?${new URLSearchParams({ redirect: evil })}`,
                 ),
-            ).toEqual({ href: '/dashboard', external: false });
+            ).toEqual('/dashboard');
         }
     });
 
@@ -54,16 +53,13 @@ describe('where an answer goes', () => {
                 }),
                 '/settings/security?tab=1',
             ),
-        ).toEqual({
-            href: '/confirm?redirect=%2Fsettings%2Fsecurity%3Ftab%3D1',
-            external: false,
-        });
+        ).toEqual('/confirm?redirect=%2Fsettings%2Fsecurity%3Ftab%3D1');
     });
 
     test("a guest's 401 goes to the login page, and back here afterwards", () => {
         expect(
             targetFor(to({ page: 'login', httpStatus: 401 }), '/dashboard'),
-        ).toEqual({ href: '/login?redirect=%2Fdashboard', external: false });
+        ).toEqual('/login?redirect=%2Fdashboard');
     });
 
     test("sign-in-to-verify doesn't carry the link's signature to the login page", () => {
@@ -76,7 +72,7 @@ describe('where an answer goes', () => {
                 }),
                 '/email/verify/1/abc?expires=1&signature=secret',
             ),
-        ).toEqual({ href: '/login', external: false });
+        ).toEqual('/login');
     });
 
     test('a challenge carries ?redirect= on, and nothing else of the query', () => {
@@ -85,10 +81,7 @@ describe('where an answer goes', () => {
                 to({ page: 'challenge', status: 'challenge' }),
                 '/login?redirect=%2Fsettings&signature=secret',
             ),
-        ).toEqual({
-            href: '/login/challenge?redirect=%2Fsettings',
-            external: false,
-        });
+        ).toEqual('/login/challenge?redirect=%2Fsettings');
     });
 
     test("this frontend's URLs become paths, and Laravel's are never followed", () => {
@@ -100,7 +93,7 @@ describe('where an answer goes', () => {
                 }),
                 '/dashboard',
             ),
-        ).toEqual({ href: '/settings/security', external: false });
+        ).toEqual('/settings/security');
         expect(
             targetFor(
                 to({ redirect: 'http://localhost:3765/backend/dashboard' }),

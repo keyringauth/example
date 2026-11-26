@@ -6,69 +6,109 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
  * frontend carries to the next page itself:
  *
  * - a notice: Keyring's message for whatever sent the user on, such as
- *   "check your email" after registering, "you've been signed out", or the
- *   reason a sign in ran out. Kept in a short-lived cookie, so it survives
- *   a redirect from the server as well as one in the browser, and shown
- *   once by the page that reads it.
+ *   "check your email" after registering, "you've been signed out", why a
+ *   hold sends them to Settings → Security, or the reason a sign in ran
+ *   out. Kept in a short-lived cookie, so it survives a redirect from the
+ *   server as well as one in the browser, and shown once by the page that
+ *   reads it.
  * - the "was this you?" alerts of a sign in, from the answer that
  *   completed it (`to.answer.alerts`). Only ever in the browser, since sign
- *   ins are, so kept in memory until a page shows them.
+ *   ins are, so kept in memory until a page shows them, or the user signs
+ *   out.
  */
-
-const COOKIE = 'keyring_notice';
 
 export type Notice = {
     message: string;
+    /** The status it came with, such as `enroll-first`. */
+    status?: string;
     /** A reason something failed, such as a sign in that ran out. */
     error?: boolean;
 };
 
+/**
+ * The cookie's name. Over HTTPS it's Secure, with the `__Host-` prefix,
+ * so only this origin can set it, for every path.
+ */
+export function noticeCookie(secure: boolean): string {
+    return secure ? '__Host-keyring_notice' : 'keyring_notice';
+}
+
 /** Keep a notice for the next page that shows one. */
 export const setNotice = createIsomorphicFn()
     .server(async (notice: Notice) => {
-        const { setCookie } = await import('@tanstack/react-start/server');
+        const { setCookie, getRequest } =
+            await import('@tanstack/react-start/server');
+        const { proxyOptions } = await import('@/server/config');
+        const secure =
+            (proxyOptions().frontendOrigin ?? new URL(getRequest().url))
+                .protocol === 'https:';
 
-        setCookie(COOKIE, JSON.stringify(notice), {
+        setCookie(noticeCookie(secure), JSON.stringify(notice), {
             path: '/',
             maxAge: 60,
             sameSite: 'lax',
+            secure,
         });
     })
     .client(async (notice: Notice) => {
-        document.cookie = `${COOKIE}=${encodeURIComponent(JSON.stringify(notice))}; Path=/; Max-Age=60; SameSite=Lax`;
+        const secure = window.location.protocol === 'https:';
+
+        document.cookie = `${noticeCookie(secure)}=${encodeURIComponent(JSON.stringify(notice))}; Path=/; Max-Age=60; SameSite=Lax${secure ? '; Secure' : ''}`;
     });
 
-/** The notice waiting for this page, once. In the browser only. */
+/**
+ * The waiting notice, once: read from the cookie and the cookie cleared.
+ * In the browser only.
+ */
+export function takeNotice(): Notice | null {
+    const secure = window.location.protocol === 'https:';
+    const name = noticeCookie(secure);
+    const match = document.cookie.match(
+        new RegExp(`(?:^|;\\s*)${name}=([^;]*)`),
+    );
+
+    if (!match) {
+        return null;
+    }
+
+    document.cookie = `${name}=; Path=/; Max-Age=0; SameSite=Lax${secure ? '; Secure' : ''}`;
+
+    try {
+        const value: unknown = JSON.parse(decodeURIComponent(match[1]));
+
+        if (
+            typeof value === 'object' &&
+            value !== null &&
+            'message' in value &&
+            typeof value.message === 'string'
+        ) {
+            return {
+                message: value.message,
+                status:
+                    'status' in value && typeof value.status === 'string'
+                        ? value.status
+                        : undefined,
+                error: 'error' in value && value.error === true,
+            };
+        }
+    } catch {
+        // Not one of ours.
+    }
+
+    return null;
+}
+
+/** The notice waiting for this page, once. */
 export function useNotice(): Notice | null {
     const [notice, setState] = useState<Notice | null>(null);
 
     useEffect(() => {
-        const match = document.cookie.match(
-            new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]*)`),
-        );
+        // Only ever set: under StrictMode the effect runs twice, and the
+        // second finds the cookie already taken.
+        const taken = takeNotice();
 
-        if (!match) {
-            return;
-        }
-
-        document.cookie = `${COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
-
-        try {
-            const value: unknown = JSON.parse(decodeURIComponent(match[1]));
-
-            if (
-                typeof value === 'object' &&
-                value !== null &&
-                'message' in value &&
-                typeof value.message === 'string'
-            ) {
-                setState({
-                    message: value.message,
-                    error: 'error' in value && value.error === true,
-                });
-            }
-        } catch {
-            // Not one of ours: leave it unread.
+        if (taken) {
+            setState(taken);
         }
     }, []);
 
@@ -82,13 +122,19 @@ export type SignInAlert = {
     ip: string | null;
 };
 
-let alerts: SignInAlert[] = [];
+const noAlerts: SignInAlert[] = [];
+let alerts: SignInAlert[] = noAlerts;
 const listeners = new Set<() => void>();
 
 /** Keep a sign in's alerts until the next page shows them. */
 export function rememberAlerts(value: unknown): void {
-    alerts = Array.isArray(value) ? (value as SignInAlert[]) : [];
+    alerts = Array.isArray(value) ? (value as SignInAlert[]) : noAlerts;
     listeners.forEach((listener) => listener());
+}
+
+/** Forget them, when signing out: they're the last user's. */
+export function clearAlerts(): void {
+    rememberAlerts(noAlerts);
 }
 
 /**
@@ -108,12 +154,8 @@ export function useSignInAlerts(): SignInAlert[] {
     const [shown] = useState(current);
 
     useEffect(() => {
-        if (alerts.length > 0) {
-            alerts = noAlerts;
-        }
+        alerts = noAlerts;
     }, []);
 
     return shown.length > 0 ? shown : current;
 }
-
-const noAlerts: SignInAlert[] = [];

@@ -1,6 +1,7 @@
 import { useForm } from '@keyringjs/keyring/react-headless';
 import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
+import InputError from '@keyringjs/ui-react/components/input-error';
 import StatusMessage from '@keyringjs/ui-react/components/status-message';
 import { Button } from '@keyringjs/ui-react/button';
 import { Spinner } from '@keyringjs/ui-react/spinner';
@@ -21,7 +22,9 @@ export const Route = createFileRoute('/email/verify/')({
         pageProps<{ status?: string | null }>(
             await follow(await laravelGet('/email/verify'), location.href),
         ),
-    head: () => ({ meta: [{ title: title('Email verification') }] }),
+    head: ({ match }) => ({
+        meta: [{ title: title('Email verification', match.context) }],
+    }),
     component: VerifyEmail,
 });
 
@@ -29,7 +32,7 @@ function VerifyEmail() {
     const props = Route.useLoaderData();
     const [status, setStatus] = useState(props.status);
     const form = useForm({}, { navigate: useKeyringNavigate() });
-    const signOut = useSignOut();
+    const { signOut, error: signOutError } = useSignOut();
 
     return (
         <AuthLayout
@@ -64,6 +67,8 @@ function VerifyEmail() {
                 >
                     Log out
                 </button>
+
+                <InputError message={signOutError ?? undefined} />
             </form>
         </AuthLayout>
     );

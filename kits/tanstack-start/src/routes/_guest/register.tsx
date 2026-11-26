@@ -12,7 +12,9 @@ import AuthLayout from '@/layouts/auth-layout';
 import { title } from '@/lib/title';
 
 export const Route = createFileRoute('/_guest/register')({
-    head: () => ({ meta: [{ title: title('Register') }] }),
+    head: ({ match }) => ({
+        meta: [{ title: title('Register', match.context) }],
+    }),
     component: Register,
 });
 

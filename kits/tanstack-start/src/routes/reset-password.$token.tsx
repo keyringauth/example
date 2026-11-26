@@ -21,7 +21,9 @@ export const Route = createFileRoute('/reset-password/$token')({
     validateSearch: (search: Record<string, unknown>) => ({
         email: typeof search.email === 'string' ? search.email : '',
     }),
-    head: () => ({ meta: [{ title: title('Reset password') }] }),
+    head: ({ match }) => ({
+        meta: [{ title: title('Reset password', match.context) }],
+    }),
     component: ResetPassword,
 });
 

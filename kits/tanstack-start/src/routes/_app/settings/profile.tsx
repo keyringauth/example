@@ -12,7 +12,9 @@ export const Route = createFileRoute('/_app/settings/profile')({
     loader: async ({ location }) => {
         await follow(await laravelGet('/settings/profile'), location.href);
     },
-    head: () => ({ meta: [{ title: title('Profile settings') }] }),
+    head: ({ match }) => ({
+        meta: [{ title: title('Profile settings', match.context) }],
+    }),
     component: () => (
         <Heading variant="small" title="Profile" description="Coming soon." />
     ),

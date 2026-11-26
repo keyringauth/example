@@ -7,6 +7,8 @@ import { title } from '@/lib/title';
  * page it came from, and confirming goes back there.
  */
 export const Route = createFileRoute('/confirm')({
-    head: () => ({ meta: [{ title: title('Confirm it’s you') }] }),
+    head: ({ match }) => ({
+        meta: [{ title: title('Confirm it’s you', match.context) }],
+    }),
     component: () => <ChallengePage purpose="confirm" />,
 });

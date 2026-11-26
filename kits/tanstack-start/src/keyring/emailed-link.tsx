@@ -1,14 +1,15 @@
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import InputError from '@keyringjs/ui-react/components/input-error';
 import AuthLayout from '@/layouts/auth-layout';
+import { LaravelError } from './navigate';
 
 /**
  * What the pages emailed links open have in common. Their address holds a
  * token or a signature, so:
  *
- * - they're sent with the headers Keyring sends with its own: no Referer
- *   with what they load, never cached, never framed (each acts on one press
- *   of a button);
+ * - they're sent with `Referrer-Policy: no-referrer` and
+ *   `Cache-Control: no-store`, on top of the security headers every page
+ *   gets (server/security-headers.ts);
  * - they load in the browser only (`ssr: false`), so the request that
  *   checks the link comes from the user's own address, which their rate
  *   limit counts, and this server never asks Laravel for it.
@@ -26,17 +27,40 @@ export const emailedLink = {
     errorComponent: EmailedLinkError,
 } as const;
 
-/** A bad or expired link: Laravel's 403, or its 404 for a used one. */
+/**
+ * Laravel's answers that mean the link itself is no good: a bad or expired
+ * signature (403), or a token that's been used or never existed (404, 410).
+ */
+const badLink = [403, 404, 410];
+
+/**
+ * A link that doesn't work, or a page that couldn't load for some other
+ * reason (no answer, too many attempts, a server error), which isn't the
+ * link's fault: trying again later may well work.
+ */
 function EmailedLinkError({ error }: ErrorComponentProps) {
+    const status = error instanceof LaravelError ? error.status : null;
+    const message = error instanceof Error ? error.message : String(error);
+
+    if (status !== null && badLink.includes(status)) {
+        return (
+            <AuthLayout
+                title="This link doesn’t work"
+                description="It may have expired, or been used already."
+            >
+                <InputError className="text-center" message={message} />
+            </AuthLayout>
+        );
+    }
+
     return (
         <AuthLayout
-            title="This link doesn’t work"
-            description="It may have expired, or been used already."
+            title="Something went wrong"
+            description="This page couldn’t load. Try again in a moment."
         >
-            <InputError
-                className="text-center"
-                message={error instanceof Error ? error.message : String(error)}
-            />
+            {status === 429 && (
+                <InputError className="text-center" message={message} />
+            )}
         </AuthLayout>
     );
 }

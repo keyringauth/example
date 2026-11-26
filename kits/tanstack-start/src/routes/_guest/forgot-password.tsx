@@ -8,17 +8,20 @@ import { Button } from '@keyringjs/ui-react/button';
 import { Input } from '@keyringjs/ui-react/input';
 import { Label } from '@keyringjs/ui-react/label';
 import TextLink from '@/components/text-link';
-import { useKeyringNavigate } from '@/keyring/navigate';
+import { follow, useKeyringNavigate } from '@/keyring/navigate';
+import { useNotice } from '@/keyring/notices';
 import AuthLayout from '@/layouts/auth-layout';
 import { laravelGet, pageProps } from '@/lib/laravel';
 import { title } from '@/lib/title';
 
 export const Route = createFileRoute('/_guest/forgot-password')({
-    loader: async () =>
+    loader: async ({ location }) =>
         pageProps<{ status?: string | null }>(
-            await laravelGet('/forgot-password'),
+            await follow(await laravelGet('/forgot-password'), location.href),
         ),
-    head: () => ({ meta: [{ title: title('Forgot password') }] }),
+    head: ({ match }) => ({
+        meta: [{ title: title('Forgot password', match.context) }],
+    }),
     component: ForgotPassword,
 });
 
@@ -27,6 +30,10 @@ function ForgotPassword() {
     // "If that address has an account, we've emailed a link": the answer's
     // own message, where Inertia gets it flashed.
     const [status, setStatus] = useState(props.status);
+    // "Your email change was undone": email-change-reverted sends the user
+    // here to choose a new password.
+    const notice = useNotice();
+    const message = status ?? notice?.message;
     const form = useForm({ email: '' }, { navigate: useKeyringNavigate() });
 
     return (
@@ -34,7 +41,9 @@ function ForgotPassword() {
             title="Forgot password"
             description="Enter your email to receive a password reset link"
         >
-            {status && <StatusMessage className="mb-6">{status}</StatusMessage>}
+            {message && (
+                <StatusMessage className="mb-6">{message}</StatusMessage>
+            )}
 
             <div className="space-y-6">
                 <form

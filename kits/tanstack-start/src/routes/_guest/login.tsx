@@ -15,7 +15,7 @@ import { Input } from '@keyringjs/ui-react/input';
 import { Label } from '@keyringjs/ui-react/label';
 import { Spinner } from '@keyringjs/ui-react/spinner';
 import TextLink from '@/components/text-link';
-import { useKeyringNavigate } from '@/keyring/navigate';
+import { follow, useKeyringNavigate } from '@/keyring/navigate';
 import { useNotice } from '@/keyring/notices';
 import AuthLayout from '@/layouts/auth-layout';
 import { laravelGet, pageProps } from '@/lib/laravel';
@@ -29,8 +29,13 @@ type Props = {
 };
 
 export const Route = createFileRoute('/_guest/login')({
-    loader: async () => pageProps<Props>(await laravelGet(routes.login)),
-    head: () => ({ meta: [{ title: title('Log in') }] }),
+    loader: async ({ location }) =>
+        pageProps<Props>(
+            await follow(await laravelGet(routes.login), location.href),
+        ),
+    head: ({ match }) => ({
+        meta: [{ title: title('Log in', match.context) }],
+    }),
     component: Login,
 });
 

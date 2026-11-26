@@ -6,22 +6,22 @@ import {
     DropdownMenuLabel,
     DropdownMenuSeparator,
 } from '@keyringjs/ui-react/dropdown-menu';
-import { UserInfo } from '@/components/user-info';
-import { useMobileNavigation } from '@/hooks/use-mobile-navigation';
-import { useSignOut } from '@/keyring/sign-out';
+import { UserInfo } from '@keyringjs/ui-react/components/user-info';
+import { useMobileNavigation } from '@keyringjs/ui-react/hooks/use-mobile-navigation';
 import type { User } from '@/lib/types';
 
 type Props = {
     user: User;
+    /** NavUser's, which outlives this menu, to show a failure. */
+    onSignOut: () => Promise<void>;
 };
 
-export function UserMenuContent({ user }: Props) {
+export function UserMenuContent({ user, onSignOut }: Props) {
     const cleanup = useMobileNavigation();
-    const signOut = useSignOut();
 
     const handleLogout = () => {
         cleanup();
-        void signOut();
+        void onSignOut();
     };
 
     return (

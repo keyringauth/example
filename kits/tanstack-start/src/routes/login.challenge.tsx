@@ -3,6 +3,8 @@ import ChallengePage from '@/keyring/challenge-page';
 import { title } from '@/lib/title';
 
 export const Route = createFileRoute('/login/challenge')({
-    head: () => ({ meta: [{ title: title('Verify it’s you') }] }),
+    head: ({ match }) => ({
+        meta: [{ title: title('Verify it’s you', match.context) }],
+    }),
     component: () => <ChallengePage purpose="login" />,
 });

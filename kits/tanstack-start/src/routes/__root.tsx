@@ -6,7 +6,7 @@ import {
 } from '@tanstack/react-router';
 import { useEffect, type ReactNode } from 'react';
 import { TooltipProvider } from '@keyringjs/ui-react/tooltip';
-import { initializeTheme } from '@/hooks/use-appearance';
+import { initializeTheme } from '@keyringjs/ui-react/hooks/use-appearance';
 import { loadMe } from '@/lib/me';
 import { title } from '@/lib/title';
 import styles from '@/styles.css?url';
@@ -28,14 +28,14 @@ export const Route = createRootRoute({
     // Every page, on the server and in the browser, starts with /api/me:
     // who's signed in, for the layouts and the guards.
     beforeLoad: async () => ({ me: await loadMe() }),
-    head: () => ({
+    head: ({ match }) => ({
         meta: [
             { charSet: 'utf-8' },
             {
                 name: 'viewport',
                 content: 'width=device-width, initial-scale=1',
             },
-            { title: title() },
+            { title: title(undefined, match.context) },
         ],
         links: [
             { rel: 'stylesheet', href: styles },

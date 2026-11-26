@@ -32,7 +32,9 @@ export const Route = createFileRoute('/devices/$device/report')({
                 location.href,
             ),
         ),
-    head: () => ({ meta: [{ title: title('Secure your account') }] }),
+    head: ({ match }) => ({
+        meta: [{ title: title('Secure your account', match.context) }],
+    }),
     component: DeviceReport,
 });
 

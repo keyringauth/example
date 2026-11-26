@@ -36,14 +36,16 @@ export const Route = createFileRoute('/email/verify/$id/$hash')({
                 location.href,
             ),
         ),
-    head: () => ({ meta: [{ title: title('Verify your email address') }] }),
+    head: ({ match }) => ({
+        meta: [{ title: title('Verify your email address', match.context) }],
+    }),
     component: EmailVerification,
 });
 
 function EmailVerification() {
     const { email, url, expires, signature } = Route.useLoaderData();
     const form = useForm({}, { navigate: useKeyringNavigate() });
-    const signOut = useSignOut();
+    const { signOut, error: signOutError } = useSignOut();
 
     return (
         <AuthLayout
@@ -83,6 +85,8 @@ function EmailVerification() {
                 >
                     Not you? Log out
                 </button>
+
+                <InputError message={signOutError ?? undefined} />
             </form>
         </AuthLayout>
     );

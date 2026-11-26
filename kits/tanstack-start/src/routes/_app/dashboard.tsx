@@ -16,7 +16,9 @@ export const Route = createFileRoute('/_app/dashboard')({
     loader: async ({ location }) => {
         await follow(await laravelGet('/dashboard'), location.href);
     },
-    head: () => ({ meta: [{ title: title('Dashboard') }] }),
+    head: ({ match }) => ({
+        meta: [{ title: title('Dashboard', match.context) }],
+    }),
     staticData: {
         breadcrumbs: [{ title: 'Dashboard', href: '/dashboard' }],
     },

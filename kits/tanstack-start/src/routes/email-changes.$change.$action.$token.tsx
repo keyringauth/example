@@ -31,13 +31,14 @@ export const Route = createFileRoute('/email-changes/$change/$action/$token')({
                 location.href,
             ),
         ),
-    head: ({ params }) => ({
+    head: ({ match, params }) => ({
         meta: [
             {
                 title: title(
                     params.action === 'confirm'
                         ? 'Confirm email change'
                         : 'Undo email change',
+                    match.context,
                 ),
             },
         ],

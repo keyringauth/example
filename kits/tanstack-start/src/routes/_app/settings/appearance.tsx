@@ -12,7 +12,9 @@ export const Route = createFileRoute('/_app/settings/appearance')({
     loader: async ({ location }) => {
         await follow(await laravelGet('/settings/appearance'), location.href);
     },
-    head: () => ({ meta: [{ title: title('Appearance settings') }] }),
+    head: ({ match }) => ({
+        meta: [{ title: title('Appearance settings', match.context) }],
+    }),
     component: () => (
         <Heading
             variant="small"

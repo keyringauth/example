@@ -4,6 +4,7 @@ import {
     type Destination,
 } from '@keyringjs/keyring/react-headless';
 import { redirect, useRouter } from '@tanstack/react-router';
+import { isEmailedLink } from '@/lib/emailed-links';
 import type { LaravelAnswer } from '@/lib/laravel';
 import { localPath } from '@/lib/local-path';
 import { rememberAlerts, setNotice } from './notices';
@@ -26,69 +27,93 @@ export const pages: Record<string, string> = {
 
 const HOME = '/dashboard';
 
-/** Where to go for a Destination: a path on this site, or a full URL. */
-export type Target = { href: string; external: boolean };
+/** The statuses of the 403s that hold a user on Settings → Security. */
+const holds = ['enroll-first', 'change-password'];
 
 /**
- * Where an answer sends the browser, from the page at `here` (a path, its
- * query included), following Keyring's "Where Each Answer Goes": signed in
- * or confirmed goes back to ?redirect= (or the dashboard), then `page`,
- * then `redirect`.
+ * A failed read from Laravel that a route's loader can't go on from, with
+ * the status Laravel answered (null when nothing answered).
  */
-export function targetFor(to: Destination, here: string): Target | null {
+export class LaravelError extends Error {
+    constructor(
+        message: string,
+        public status: number | null,
+    ) {
+        super(message);
+    }
+}
+
+/**
+ * Where an answer sends the browser, as a path on this site, from the page
+ * at `here` (a path, its query included), following Keyring's "Where Each
+ * Answer Goes": signed in or confirmed goes back to ?redirect= (or the
+ * dashboard), then `page`, then `redirect`. Null: stay put.
+ */
+export function targetFor(to: Destination, here: string): string | null {
     const back = localPath(
         new URLSearchParams(here.split('?')[1] ?? '').get('redirect'),
     );
 
     if (to.status === 'authenticated') {
-        return { href: back ?? HOME, external: false };
+        return back ?? HOME;
     }
 
     if (to.page && pages[to.page]) {
-        // Step-up, and a guest's 401, come back here afterwards. Anything
-        // else only carries `redirect` on, never the rest of this page's
-        // query, such as a signed link's `signature`.
-        // Except `sign-in-to-verify`: Keyring keeps that verification link
-        // in the session, and signing in verifies the address, so its
-        // signature needn't ride along in the login page's address.
-        const next =
-            to.status === 'sign-in-to-verify'
-                ? undefined
-                : to.page === 'confirm' || to.httpStatus === 401
-                  ? here
-                  : back;
+        const next = comeBackTo(to, here, back);
 
-        return {
-            href: next
-                ? `${pages[to.page]}?${new URLSearchParams({ redirect: next })}`
-                : pages[to.page],
-            external: false,
-        };
+        return next
+            ? `${pages[to.page]}?${new URLSearchParams({ redirect: next })}`
+            : pages[to.page];
     }
 
     if (to.redirect) {
         // enrollment_url and password_change_url are this frontend's pages,
-        // and `home` with ?verified=1 after a verification link. Laravel's
-        // own URLs (under /backend) are never where the browser goes.
+        // and `home` with ?verified=1 after a verification link. Only their
+        // path is followed, and Laravel's own URLs (under /backend) never.
         const url = new URL(to.redirect, 'http://frontend.invalid');
+        const path = localPath(url.pathname + url.search);
 
         if (
+            path === undefined ||
             url.pathname === '/backend' ||
             url.pathname.startsWith('/backend/')
         ) {
             return null;
         }
 
-        return { href: url.pathname + url.search, external: false };
+        return path;
     }
 
     return null;
 }
 
 /**
+ * Where to come back to once the page an answer names is done with.
+ * Step-up, and a guest's 401, come back here. Anything else only carries
+ * `redirect` on, never the rest of this page's query.
+ *
+ * Except from a page an emailed link opened, whose address holds the link's
+ * token or signature: that never rides along in another page's address.
+ * Signing in after `sign-in-to-verify` verifies the address anyway, since
+ * Keyring keeps that link in the session.
+ */
+function comeBackTo(
+    to: Destination,
+    here: string,
+    back: string | undefined,
+): string | undefined {
+    if (isEmailedLink(here.split('?')[0])) {
+        return undefined;
+    }
+
+    return to.page === 'confirm' || to.httpStatus === 401 ? here : back;
+}
+
+/**
  * Keep what an answer says for the page it sends the user to: a status's
- * message ("check your email", "you've been signed out"), the reason a sign
- * in ran out, and a sign in's "was this you?" alerts.
+ * message ("check your email", "you've been signed out"), why a hold
+ * sends the user to Settings → Security, the reason a sign in ran out, and
+ * a sign in's "was this you?" alerts.
  */
 export async function carryOver(to: Destination): Promise<void> {
     if (to.status === 'authenticated') {
@@ -99,15 +124,19 @@ export async function carryOver(to: Destination): Promise<void> {
 
     const errors: Record<string, unknown> = to.answer.errors ?? {};
     const reason = Object.values(errors).flat()[0];
+    const message =
+        typeof to.answer.message === 'string' ? to.answer.message : null;
 
     if (to.httpStatus === 422 && typeof reason === 'string') {
         await setNotice({ message: reason, error: true });
     } else if (
         to.status !== null &&
-        typeof to.answer.message === 'string' &&
-        (to.httpStatus === null || to.httpStatus === 401)
+        message !== null &&
+        (to.httpStatus === null ||
+            to.httpStatus === 401 ||
+            (to.httpStatus === 403 && holds.includes(to.status)))
     ) {
-        await setNotice({ message: to.answer.message });
+        await setNotice({ message, status: to.status });
     }
 }
 
@@ -124,76 +153,66 @@ export function useKeyringNavigate() {
 
         await carryOver(to);
 
-        if (target === null) {
-            return;
+        if (target !== null) {
+            // Full paths, a query string included, so `href` rather than `to`.
+            await router.navigate({ href: target });
         }
-
-        if (target.external) {
-            window.location.assign(target.href);
-
-            return;
-        }
-
-        // Full paths, a query string included, so `href` rather than `to`.
-        await router.navigate({ href: target.href });
     };
 }
 
 /**
- * For a route's loader: carry on with Laravel's answer when it worked, and
- * otherwise go where it says, as a redirect TanStack Router follows on the
- * server and in the browser alike. A 403 for an unverified address, which
- * names no page, goes to the verify-email page.
+ * For a route's loader: carry on with Laravel's answer when it's a page
+ * (it has `props`), and otherwise go where it says, as a redirect TanStack
+ * Router follows on the server and in the browser alike. A 403 for an
+ * unverified address, which names no page, goes to the verify-email page.
+ * An answer that goes nowhere and isn't a page throws a LaravelError.
  */
 export async function follow(
     answer: LaravelAnswer,
     here: string,
 ): Promise<LaravelAnswer> {
-    if (answer.ok) {
-        // A page answers with its props. Anything else that worked is a
-        // status that sends the user on, such as `email-verified` from a
-        // verification link that's already been used.
-        const to =
-            answer.data.page === undefined ? destination(answer.data) : null;
-        const target = to ? targetFor(to, here) : null;
-
-        if (to === null || target === null) {
-            return answer;
-        }
-
-        await carryOver(to);
-
-        throw redirect({ href: target.href });
+    if (answer.ok && typeof answer.data.props === 'object') {
+        return answer;
     }
 
-    const to =
-        destination(
-            new KeyringRequestError(
-                answer.status,
-                String(answer.data.message ?? 'Request failed'),
-                answer.data.errors ?? {},
-                answer.data,
-            ),
-        ) ??
-        (answer.status === 403 &&
-        answer.data.message === 'Your email address is not verified.'
-            ? {
-                  page: 'verify-email',
-                  redirect: null,
-                  status: null,
-                  httpStatus: 403,
-                  answer: answer.data,
-              }
-            : null);
+    const to = answer.ok
+        ? destination(answer.data)
+        : (destination(
+              new KeyringRequestError(
+                  answer.status,
+                  String(answer.data.message ?? 'Request failed'),
+                  answer.data.errors ?? {},
+                  answer.data,
+              ),
+          ) ?? unverified(answer));
     const target = to ? targetFor(to, here) : null;
 
     if (to === null || target === null) {
-        throw new Error(
+        if (answer.ok) {
+            return answer;
+        }
+
+        throw new LaravelError(
             String(answer.data.message ?? `Laravel answered ${answer.status}.`),
+            answer.status,
         );
     }
 
     await carryOver(to);
 
-    throw redirect({ href: target.href });
+    throw redirect({ href: target });
+}
+
+/** Laravel's own 403 for a signed-in user whose address isn't verified. */
+function unverified(answer: LaravelAnswer): Destination | null {
+    return answer.status === 403 &&
+        answer.data.message === 'Your email address is not verified.'
+        ? {
+              page: 'verify-email',
+              redirect: null,
+              status: null,
+              httpStatus: 403,
+              answer: answer.data,
+          }
+        : null;
 }

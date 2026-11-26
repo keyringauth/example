@@ -5,7 +5,9 @@ import { useShared } from '@/lib/shared';
 import { title } from '@/lib/title';
 
 export const Route = createFileRoute('/')({
-    head: () => ({ meta: [{ title: title('Welcome') }] }),
+    head: ({ match }) => ({
+        meta: [{ title: title('Welcome', match.context) }],
+    }),
     component: Welcome,
 });
 

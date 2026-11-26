@@ -1,37 +1,8 @@
 import { Link } from '@tanstack/react-router';
 import { TriangleAlert } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@keyringjs/ui-react/alert';
+import { ago, alertText } from '@keyringjs/ui-react/keyring/format';
 import { useSignInAlerts } from '@/keyring/notices';
-
-// The entry types in keyring.security_log.alerts, which come with the
-// answer that completes the next sign in.
-const alertText: Record<string, string> = {
-    second_factor_failed:
-        'Someone entered your password but failed the second step',
-    device_reported:
-        'A device was signed out from a “this wasn’t me” link in an email',
-    email_change_reverted: 'A change to your email address was undone',
-    clone_suspected: 'One of your security keys looked like a copy',
-    remember_me_reused:
-        'A “remember me” cookie was used twice, so that session was ended',
-};
-
-const timeAgo = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
-
-/** How long ago, as Settings → Security shows it. */
-function ago(iso: string): string {
-    const minutes = Math.round((new Date(iso).getTime() - Date.now()) / 60000);
-
-    if (Math.abs(minutes) < 60) {
-        return timeAgo.format(minutes, 'minute');
-    }
-
-    if (Math.abs(minutes) < 60 * 24) {
-        return timeAgo.format(Math.round(minutes / 60), 'hour');
-    }
-
-    return timeAgo.format(Math.round(minutes / 60 / 24), 'day');
-}
 
 /**
  * The "was this you?" banner, for the alerts of the sign in that brought

@@ -20,7 +20,7 @@ import { Label } from '@keyringjs/ui-react/label';
 import InputError from '@keyringjs/ui-react/components/input-error';
 import { Spinner } from '@keyringjs/ui-react/spinner';
 import { cn } from '@keyringjs/ui-react/utils';
-import { codeLength, factors } from '@/keyring/factors';
+import { codeLength, factors } from '@keyringjs/ui-react/keyring/factors';
 import { useKeyringNavigate } from '@/keyring/navigate';
 import AuthLayout from '@/layouts/auth-layout';
 

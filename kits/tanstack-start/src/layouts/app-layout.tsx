@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { AppContent } from '@/components/app-content';
+import { AppContent } from '@keyringjs/ui-react/components/app-content';
 import { AppShell } from '@/components/app-shell';
+import { Breadcrumbs } from '@/components/breadcrumbs';
 import { AppSidebar } from '@/components/app-sidebar';
-import { AppSidebarHeader } from '@/components/app-sidebar-header';
+import { AppSidebarHeader } from '@keyringjs/ui-react/components/app-sidebar-header';
 import type { BreadcrumbItem } from '@/lib/types';
 
 /** The Inertia app's app-sidebar-layout. */
@@ -17,7 +18,9 @@ export default function AppLayout({
         <AppShell variant="sidebar">
             <AppSidebar />
             <AppContent variant="sidebar" className="min-w-0 overflow-x-clip">
-                <AppSidebarHeader breadcrumbs={breadcrumbs} />
+                <AppSidebarHeader>
+                    <Breadcrumbs breadcrumbs={breadcrumbs} />
+                </AppSidebarHeader>
                 {children}
             </AppContent>
         </AppShell>

@@ -174,9 +174,21 @@ async function go(router: AnyRouter, to: Destination): Promise<boolean> {
     return true;
 }
 
+/**
+ * The method a link sends: its own, or its Wayfinder route's, as
+ * `logout()` is `{ url: '/logout', method: 'post' }`, as Inertia's Link
+ * does.
+ */
+export function linkMethod(
+    href: InertiaLinkProps['href'],
+    method?: Method,
+): Method {
+    return method ?? (typeof href === 'object' ? href.method : 'get');
+}
+
 function Link({
     href,
-    method = 'get',
+    method: ownMethod,
     as = 'a',
     prefetch: _prefetch,
     onClick,
@@ -186,6 +198,7 @@ function Link({
 }: InertiaLinkProps) {
     const visit = useVisit();
     const url = toUrl(href);
+    const method = linkMethod(href, ownMethod);
 
     if (as === 'button') {
         return (

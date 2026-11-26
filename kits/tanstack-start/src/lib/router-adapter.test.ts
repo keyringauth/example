@@ -18,7 +18,7 @@ vi.mock('@/keyring/notices', () => ({
     takeNotice: vi.fn(),
 }));
 
-const { routerFor } = await import('./router-adapter');
+const { linkMethod, routerFor } = await import('./router-adapter');
 
 function fakeRouter(href = '/settings/security') {
     return {
@@ -118,5 +118,14 @@ describe("the shared components' router", () => {
 
         expect(toastError).toHaveBeenCalledWith('Too many requests.');
         expect(router.invalidate).not.toHaveBeenCalled();
+    });
+});
+
+describe("a link's method", () => {
+    test("is its own, or its Wayfinder route's, or GET", () => {
+        expect(linkMethod({ url: '/logout', method: 'post' })).toBe('post');
+        expect(linkMethod('/user/email', 'delete')).toBe('delete');
+        expect(linkMethod({ url: '/x', method: 'post' }, 'put')).toBe('put');
+        expect(linkMethod('/dashboard')).toBe('get');
     });
 });

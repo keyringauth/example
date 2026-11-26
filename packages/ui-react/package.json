@@ -7,8 +7,12 @@
     "sideEffects": false,
     "exports": {
         "./utils": "./src/lib/utils.ts",
+        "./hooks/use-appearance": "./src/hooks/use-appearance.tsx",
+        "./hooks/use-initials": "./src/hooks/use-initials.tsx",
         "./hooks/*": "./src/hooks/*.ts",
         "./components/*": "./src/components/*.tsx",
+        "./keyring/factors": "./src/keyring/factors.tsx",
+        "./keyring/*": "./src/keyring/*.ts",
         "./*": "./src/components/ui/*.tsx"
     },
     "dependencies": {

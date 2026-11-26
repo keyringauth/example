@@ -2,7 +2,7 @@ import { createInertiaApp } from '@inertiajs/react';
 import { Toaster } from '@/components/ui/sonner';
 import { resolveDemoPage } from '@/demo/pages'; // @monorepo-only
 import { TooltipProvider } from '@keyringjs/ui-react/tooltip';
-import { initializeTheme } from '@/hooks/use-appearance';
+import { initializeTheme } from '@keyringjs/ui-react/hooks/use-appearance';
 import { pageLayout } from '@/layouts/page-layout';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';

@@ -1,4 +1,4 @@
-import { AppContent } from '@/components/app-content';
+import { AppContent } from '@keyringjs/ui-react/components/app-content';
 import { AppHeader } from '@/components/app-header';
 import { AppShell } from '@/components/app-shell';
 import type { AppLayoutProps } from '@/types';

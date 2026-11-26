@@ -11,7 +11,7 @@ import {
     SidebarMenuItem,
     useSidebar,
 } from '@keyringjs/ui-react/sidebar';
-import { UserInfo } from '@/components/user-info';
+import { UserInfo } from '@keyringjs/ui-react/components/user-info';
 import { UserMenuContent } from '@/components/user-menu-content';
 import { useIsMobile } from '@keyringjs/ui-react/hooks/use-mobile';
 

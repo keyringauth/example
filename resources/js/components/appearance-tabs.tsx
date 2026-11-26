@@ -1,8 +1,8 @@
 import type { LucideIcon } from 'lucide-react';
 import { Monitor, Moon, Sun } from 'lucide-react';
 import type { HTMLAttributes } from 'react';
-import type { Appearance } from '@/hooks/use-appearance';
-import { useAppearance } from '@/hooks/use-appearance';
+import type { Appearance } from '@keyringjs/ui-react/hooks/use-appearance';
+import { useAppearance } from '@keyringjs/ui-react/hooks/use-appearance';
 import { cn } from '@keyringjs/ui-react/utils';
 
 export default function AppearanceToggleTab({

@@ -6,7 +6,7 @@ import {
     ShieldAlert,
     type LucideIcon,
 } from 'lucide-react';
-import { ago } from '@/components/keyring/sign-in-methods';
+import { ago } from '@keyringjs/ui-react/keyring/format';
 import { Badge } from '@keyringjs/ui-react/badge';
 import {
     InsetCard,
@@ -15,7 +15,11 @@ import {
     InsetCardList,
     InsetCardTitle,
 } from '@keyringjs/ui-react/inset-card';
-import { factorList, factorName, fullDate } from '@/keyring/format';
+import {
+    factorList,
+    factorName,
+    fullDate,
+} from '@keyringjs/ui-react/keyring/format';
 
 export type ActivityRow = {
     id: string;

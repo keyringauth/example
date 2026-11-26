@@ -52,6 +52,7 @@ import { Input } from '@keyringjs/ui-react/input';
 import { Label } from '@keyringjs/ui-react/label';
 import { Spinner } from '@keyringjs/ui-react/spinner';
 import { run } from '@/keyring/actions';
+import { ago } from '@keyringjs/ui-react/keyring/format';
 
 /**
  * A sign-in method as Keyring's factors present it (name, hint, when it was
@@ -78,26 +79,6 @@ const factorInfo: Record<
     },
     recovery: { label: 'Recovery codes', icon: ShieldCheck },
 };
-
-const timeAgo = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
-
-export function ago(iso: string | null): string {
-    if (!iso) {
-        return 'never';
-    }
-
-    const minutes = Math.round((new Date(iso).getTime() - Date.now()) / 60000);
-
-    if (Math.abs(minutes) < 60) {
-        return timeAgo.format(minutes, 'minute');
-    }
-
-    if (Math.abs(minutes) < 60 * 24) {
-        return timeAgo.format(Math.round(minutes / 60), 'hour');
-    }
-
-    return timeAgo.format(Math.round(minutes / 60 / 24), 'day');
-}
 
 type Pending = {
     factor: 'totp' | 'email-code';

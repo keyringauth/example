@@ -1,5 +1,4 @@
-import type { Challenge, FactorComponent } from '@keyringjs/keyring/react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import CodeInput from '@keyringjs/ui-react/components/code-input';
 import InputError from '@keyringjs/ui-react/components/input-error';
 import PasswordInput from '@keyringjs/ui-react/components/password-input';
@@ -7,6 +6,31 @@ import { Button } from '@keyringjs/ui-react/button';
 import { Input } from '@keyringjs/ui-react/input';
 import { Label } from '@keyringjs/ui-react/label';
 import { Spinner } from '@keyringjs/ui-react/spinner';
+
+/**
+ * What a factor component uses of the challenge: the part that the
+ * Inertia hooks (`@keyringjs/keyring/react`) and the headless ones
+ * (`@keyringjs/keyring/react-headless`) have in common, so both apps use
+ * these components.
+ */
+export type Challenge = {
+    props: {
+        factor: string;
+        challenge: Record<string, any>;
+        authenticator: Record<string, any>;
+    };
+    form: {
+        data: Record<string, any>;
+        setData: (key: string, value: string) => void;
+        errors: Partial<Record<string, string>>;
+        processing: boolean;
+    };
+    submit: () => unknown;
+    send: () => unknown;
+    verifyKey: () => unknown;
+};
+
+export type FactorComponent = (props: { challenge: Challenge }) => ReactNode;
 
 function SubmitButton({
     challenge,

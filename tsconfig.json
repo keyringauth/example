@@ -115,6 +115,9 @@
             "@keyringjs/ui-react/components/*": [
                 "./packages/ui-react/src/components/*"
             ],
+            "@keyringjs/ui-react/keyring/*": [
+                "./packages/ui-react/src/keyring/*"
+            ],
             "@keyringjs/ui-react/*": [
                 "./packages/ui-react/src/components/ui/*"
             ],

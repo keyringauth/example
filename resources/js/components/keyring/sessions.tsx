@@ -6,7 +6,7 @@ import {
 import { router } from '@inertiajs/react';
 import { MonitorSmartphone } from 'lucide-react';
 import { useState } from 'react';
-import { ago } from '@/components/keyring/sign-in-methods';
+import { ago } from '@keyringjs/ui-react/keyring/format';
 import RowIcon from '@/components/keyring/row-icon';
 import { Badge } from '@keyringjs/ui-react/badge';
 import { Button } from '@keyringjs/ui-react/button';
@@ -17,7 +17,7 @@ import {
 } from '@keyringjs/ui-react/inset-card';
 import { Spinner } from '@keyringjs/ui-react/spinner';
 import { run } from '@/keyring/actions';
-import { type Place, place } from '@/keyring/format';
+import { type Place, place } from '@keyringjs/ui-react/keyring/format';
 import { login } from '@/routes';
 
 /**

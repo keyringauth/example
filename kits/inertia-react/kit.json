@@ -63,6 +63,7 @@
                 "@keyringjs/ui-react/utils": "@/lib/utils",
                 "@keyringjs/ui-react/hooks/": "@/hooks/",
                 "@keyringjs/ui-react/components/": "@/components/",
+                "@keyringjs/ui-react/keyring/": "@/keyring/",
                 "@keyringjs/ui-react/": "@/components/ui/"
             }
         }

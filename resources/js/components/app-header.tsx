@@ -35,7 +35,7 @@ import {
 } from '@keyringjs/ui-react/tooltip';
 import { UserMenuContent } from '@/components/user-menu-content';
 import { useCurrentUrl } from '@/hooks/use-current-url';
-import { useInitials } from '@/hooks/use-initials';
+import { useInitials } from '@keyringjs/ui-react/hooks/use-initials';
 import { toUrl } from '@/lib/url';
 import { cn } from '@keyringjs/ui-react/utils';
 import { dashboard } from '@/routes';

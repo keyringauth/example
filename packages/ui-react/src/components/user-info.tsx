@@ -3,8 +3,13 @@ import {
     AvatarFallback,
     AvatarImage,
 } from '@keyringjs/ui-react/avatar';
-import { useInitials } from '@/hooks/use-initials';
-import type { User } from '@/types';
+import { useInitials } from '@keyringjs/ui-react/hooks/use-initials';
+/** What's shown of a user: any user type with these will do. */
+type User = {
+    name: string;
+    email: string;
+    avatar?: string;
+};
 
 export function UserInfo({
     user,

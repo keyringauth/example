@@ -7,7 +7,7 @@ return [
     | Attestation
     |--------------------------------------------------------------------------
     |
-    | Off, the demo takes any security key. On, a new key has to prove who
+    | Off, the app takes any security key. On, a new key has to prove who
     | made it: KeyringServiceProvider adds requireAttestation() to the
     | security key factor, and Keyring only takes keys whose certificates
     | chain to a root in keyring.webauthn.attestation_roots.

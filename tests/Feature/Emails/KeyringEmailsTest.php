@@ -11,7 +11,6 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Support\Facades\File;
 use Keyring\Facades\Keyring;
 use Keyring\KeyringManager;
 use Keyring\Notifications\AccountLocked;
@@ -61,7 +60,7 @@ class KeyringEmailsTest extends TestCase
         if ($notification instanceof SecurityNotice) {
             $data = $notification->toMail(new User)->viewData;
 
-            $this->assertFileExists(public_path("images/emails/{$data['icon']}-{$data['tone']}.png"), "{$type} shows an icon that hasn't been drawn: run `npm run emails:images`.");
+            $this->assertFileExists(public_path("images/emails/{$data['icon']}-{$data['tone']}.png"), "{$type} shows an icon that isn't in public/images/emails.");
         }
     }
 
@@ -303,21 +302,5 @@ class KeyringEmailsTest extends TestCase
 
         $this->assertStringContainsString(config('app.url').'/images/emails/monitor-smartphone-warning.png', $mail['html']);
         $this->assertStringNotContainsString('evil.example', $mail['html'].$mail['text']);
-    }
-
-    public function test_the_email_gallery_is_only_there_while_developing()
-    {
-        $this->get('/emails')->assertNotFound();
-        $this->get('/emails/new_device')->assertNotFound();
-    }
-
-    public function test_the_built_views_are_up_to_date_with_their_templates()
-    {
-        foreach (File::files(resource_path('emails/keyring')) as $template) {
-            $name = $template->getFilenameWithoutExtension();
-
-            $this->assertFileExists(resource_path("views/emails/keyring/{$name}.blade.php"), "Run `npm run emails` to build {$name}.");
-            $this->assertFileExists(resource_path("views/emails/keyring/text/{$name}.blade.php"));
-        }
     }
 }

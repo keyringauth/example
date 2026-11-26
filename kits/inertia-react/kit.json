@@ -2,7 +2,40 @@
     "name": "inertia-react",
     "repository": "keyringphp/starter-inertia-react",
     "readme": "kits/inertia-react/README.md",
-    "exclude": ["tests/e2e/", "playwright.config.ts", "config/octane.php"],
+    "exclude": [
+        "tests/e2e/",
+        "playwright.config.ts",
+        "config/octane.php",
+        "app/Demo/",
+        "routes/demo.php",
+        "database/seeders/Demo/",
+        "resources/js/demo/",
+        "resources/views/demo/",
+        "tests/Feature/Demo/",
+        "resources/emails/",
+        "maizzle.config.js"
+    ],
+    "forbid": [
+        "App\\Demo\\",
+        "Database\\Seeders\\Demo\\",
+        "@/demo/",
+        "routes/demo.php",
+        "resources/js/demo",
+        "resources/views/demo",
+        "demo.state",
+        "demo-location",
+        "demoAccounts",
+        "demoSettings",
+        "demoLocation",
+        "DemoLocator",
+        "example:reset",
+        "example:links",
+        "resources/emails",
+        "maizzle",
+        "Maizzle",
+        "keyring.test",
+        "Keyring Example"
+    ],
     "copy": [
         {
             "from": "kits/inertia-react/components.json",
@@ -52,10 +85,15 @@
     "package": {
         "scripts": {
             "test:browser": null,
-            "test:browser:octane": null
+            "test:browser:octane": null,
+            "emails": null,
+            "emails:dev": null,
+            "emails:images": null
         },
         "devDependencies": {
-            "@playwright/test": null
+            "@playwright/test": null,
+            "@maizzle/framework": null,
+            "playwright": null
         }
     },
     "env": {

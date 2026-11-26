@@ -10,8 +10,8 @@ use Illuminate\Notifications\Messages\MailMessage;
 
 /**
  * Laravel's own email verification and password reset emails, which Keyring
- * sends during registration and password resets, built from this app's
- * Maizzle templates so they match the rest. KeyringServiceProvider hands
+ * sends during registration and password resets, in this app's email
+ * views so they match the rest. KeyringServiceProvider hands
  * these to VerifyEmail::toMailUsing() and ResetPassword::toMailUsing().
  *
  * Each keeps its link as the message's action too, as Laravel's own email

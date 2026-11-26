@@ -1,10 +1,10 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\Feature\Demo;
 
-use App\Http\Controllers\DemoStateController;
+use App\Demo\DemoStateController;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\Demo\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
@@ -18,7 +18,7 @@ class DemoStateTest extends TestCase
     {
         parent::setUp();
 
-        $this->seed(DatabaseSeeder::class);
+        $this->seed(DemoSeeder::class);
 
         // The links are only there while running locally, so register the
         // routes again as they'd be there.

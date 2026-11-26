@@ -21,8 +21,8 @@ use Keyring\Notifications\SecurityNotice;
 use Keyring\Notifications\SuspiciousActivity;
 
 /**
- * The email of every security notice Keyring sends, from the one Maizzle
- * template `npm run emails` builds into emails.keyring.notice. Keyring says
+ * The email of every security notice Keyring sends, from the one view,
+ * emails.keyring.notice. Keyring says
  * what happened; this gives each notice its look: an icon badge in a tone
  * (alerts in red or amber, confirmations in green), the details that
  * matter for it, and what to do if it wasn't you.
@@ -69,9 +69,8 @@ final class NoticeMail
 
     /**
      * How each notice looks. The icon is a badge in public/images/emails
-     * drawn in the tone, which colours nothing else (see
-     * resources/emails/images.mjs). A notice of the app's own falls back to
-     * a plain one.
+     * drawn in the tone, which colours nothing else. A notice of the app's
+     * own falls back to a plain one.
      *
      * @return array{tone: string, icon: string, advice: string, adviceTitle?: string, intro?: string, nameLabel?: string}
      */

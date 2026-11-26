@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Demo;
 
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;

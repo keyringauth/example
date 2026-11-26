@@ -51,5 +51,7 @@ yarn-error.log
 frankenphp
 frankenphp-worker.php
 
+# @monorepo-only:start
 # Maizzle writes its IDE type definitions here.
 /.maizzle
+# @monorepo-only:end

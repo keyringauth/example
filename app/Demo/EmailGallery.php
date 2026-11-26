@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Support;
+namespace App\Demo;
 
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -11,7 +11,7 @@ use Keyring\Facades\Keyring;
 use Keyring\KeyringManager;
 
 /**
- * The local-only email gallery at /emails (routes/web.php): every email the
+ * The local-only email gallery at /emails (routes/demo.php): every email the
  * app sends, with sample content, grouped the way the gallery shows them.
  */
 class EmailGallery

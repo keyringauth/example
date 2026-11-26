@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Support;
+namespace App\Demo;
 
 use Illuminate\Http\Request;
 use Keyring\Contracts\LocatesIps;

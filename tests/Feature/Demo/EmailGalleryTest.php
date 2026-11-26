@@ -1,8 +1,9 @@
 <?php
 
-namespace Tests\Feature\Emails;
+namespace Tests\Feature\Demo;
 
-use App\Support\EmailGallery;
+use App\Demo\EmailGallery;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Keyring\KeyringManager;
 use Tests\TestCase;
@@ -56,5 +57,21 @@ class EmailGalleryTest extends TestCase
             ->assertSee('Firefox on Windows');
 
         $this->get('/emails/not_an_email')->assertNotFound();
+    }
+
+    public function test_the_email_gallery_is_only_there_while_developing()
+    {
+        $this->get('/emails')->assertNotFound();
+        $this->get('/emails/new_device')->assertNotFound();
+    }
+
+    public function test_the_built_views_are_up_to_date_with_their_templates()
+    {
+        foreach (File::files(resource_path('emails/keyring')) as $template) {
+            $name = $template->getFilenameWithoutExtension();
+
+            $this->assertFileExists(resource_path("views/emails/keyring/{$name}.blade.php"), "Run `npm run emails` to build {$name}.");
+            $this->assertFileExists(resource_path("views/emails/keyring/text/{$name}.blade.php"));
+        }
     }
 }

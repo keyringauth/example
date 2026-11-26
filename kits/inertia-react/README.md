@@ -1,8 +1,18 @@
 # Keyring starter kit: Inertia + React
 
-A Laravel app with [Keyring](https://github.com/keyringphp/keyring) for sign in, passkeys, second factors, sessions and security emails, and an Inertia and React frontend.
+A Laravel starter kit with [Keyring](https://github.com/keyringphp/keyring) for sign in, passkeys, second factors, sessions and security emails, and an Inertia and React frontend.
 
 This repository is built from [keyringphp/example](https://github.com/keyringphp/example) on every release and is read-only: send issues and pull requests there.
+
+## What's in it
+
+- A welcome page with links to log in and register, and a dashboard to build on.
+- Every auth page: log in (with a password, a passkey from the email field's autofill or its own button), register, verify an email address, forgot and reset password, the second step of a sign in, and step-up confirmation.
+- Settings: Profile (the name, and the email address through Keyring's confirmed change), Security (sign-in methods, the password, devices and sessions, and recent activity) and Appearance.
+- Keyring's emails, and Laravel's verification and password reset emails, in one look.
+- Everyone needs a second factor (a passkey, a security key or an authenticator app): until they've added one, every page sends them to Settings → Security. `App\Providers\KeyringServiceProvider` sets that up, with the factors, the risk signals and the emails.
+
+The UI uses the app's name, `APP_NAME` in `.env`.
 
 ## Install
 
@@ -21,6 +31,6 @@ npm install && npm run build
 composer dev
 ```
 
-Either way you get a `.env` with an app key and a migrated SQLite database. To add the [demo accounts](#demo-accounts), run `php artisan db:seed`. Their password is published, so keep them out of anything real.
+Either way you get a `.env` with an app key and a migrated SQLite database. `php artisan db:seed` adds a test user, `test@example.com` with the password `password`, who is asked to add a second factor at their first sign in.
 
 `APP_URL` in `.env` has to be the address you open the app at: Keyring builds the passkey origin and every emailed link from it. `laravel new my-app` sets it (to `http://my-app.test` under Herd or Valet, `http://localhost:8000` otherwise), and `composer create-project` sets `http://localhost:8000`, where `composer dev` serves. After `laravel new .`, or to serve the app anywhere else, set it yourself.

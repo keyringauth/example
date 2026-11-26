@@ -269,12 +269,51 @@ class HeadlessModeTest extends TestCase
                 'X-Forwarded-For' => '203.0.113.9',
                 'X-Forwarded-Host' => 'app.example.test',
                 'X-Forwarded-Proto' => 'https',
-                'X-Forwarded-Port' => '443',
                 'X-Forwarded-Prefix' => '/backend',
             ])
             ->getJson(route('security.edit', absolute: false))
             ->assertStatus(423)
             ->assertJsonPath('redirect', 'https://app.example.test/backend/confirm');
+    }
+
+    /**
+     * The port comes with the forwarded host, as a frontend on
+     * localhost:3000 sends it: no X-Forwarded-Port needed.
+     */
+    public function test_the_port_comes_from_the_forwarded_host()
+    {
+        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->withHeaders([
+                'X-Forwarded-For' => '203.0.113.9',
+                'X-Forwarded-Host' => 'localhost:3000',
+                'X-Forwarded-Proto' => 'http',
+                'X-Forwarded-Prefix' => '/backend',
+            ])
+            ->getJson('/api/me')
+            ->assertOk();
+
+        $this->assertSame('http://localhost:3000/backend', request()->root());
+        $this->assertSame('203.0.113.9', request()->ip());
+    }
+
+    /**
+     * Laravel trusts only the four headers the frontend's proxy sets, so an
+     * X-Forwarded-Port, even from the trusted proxy, is ignored.
+     */
+    public function test_x_forwarded_port_is_ignored_even_from_the_trusted_proxy()
+    {
+        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->withHeaders([
+                'X-Forwarded-Host' => 'app.example.test',
+                'X-Forwarded-Proto' => 'https',
+                'X-Forwarded-Port' => '8443',
+                'X-Forwarded-Prefix' => '/backend',
+            ])
+            ->getJson('/api/me')
+            ->assertOk();
+
+        $this->assertSame('https://app.example.test/backend', request()->root());
+        $this->assertSame(443, request()->getPort());
     }
 
     public function test_writes_need_the_csrf_token_or_a_same_origin_fetch()

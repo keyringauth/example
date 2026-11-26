@@ -102,7 +102,6 @@ class BehindTheFrontendTest extends TestCase
                 'X-Forwarded-For' => '203.0.113.9',
                 'X-Forwarded-Host' => 'app.example.test',
                 'X-Forwarded-Proto' => 'https',
-                'X-Forwarded-Port' => '443',
                 'X-Forwarded-Prefix' => '/backend',
             ])
             ->getJson($path);

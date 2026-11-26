@@ -78,7 +78,7 @@ async function draw(html, file) {
         .screenshot({ path: `${out}/${file}`, omitBackground: true });
 }
 
-// The logo: the app's own mark (resources/js/components/app-logo-icon.tsx),
+// The logo: the app's own mark (packages/ui-react/src/components/app-logo-icon.tsx),
 // a white key on the near-black square the sidebar shows it on, at 40px.
 // The soft light from the top and the faint inner edge keep the square
 // visible on a dark mail client's background.

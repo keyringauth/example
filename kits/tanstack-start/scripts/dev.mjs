@@ -50,7 +50,10 @@ const { result } = concurrently(
             name: 'tanstack',
             command: `npx vp dev --port ${frontendPort} --strictPort`,
             cwd: kit,
-            env: { LARAVEL_URL: `http://127.0.0.1:${laravelPort}` },
+            env: {
+                LARAVEL_URL: `http://127.0.0.1:${laravelPort}`,
+                FRONTEND_URL: `http://localhost:${frontendPort}`,
+            },
             prefixColor: '#fdba74',
         },
     ],

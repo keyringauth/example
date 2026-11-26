@@ -1,6 +1,7 @@
 import {
     downstreamHeaders,
     forwardedFor,
+    UnknownPeerError,
     upstreamHeaders,
     type ForwardingOptions,
 } from './forwarding';
@@ -28,13 +29,26 @@ export const MAX_BODY_BYTES = 10 * 1024 * 1024;
 const PASSKEY_ENDPOINTS = '/.well-known/passkey-endpoints';
 
 /**
+ * The logo and icons in Keyring's emails, which start at the link root:
+ * this frontend's origin. They're Laravel's (public/images/emails).
+ */
+const EMAIL_IMAGES = '/images/emails/';
+
+/**
  * The path on Laravel for a path on this origin, or null when the path is
- * the frontend's own. Only /backend and what's under it, and the passkey
- * endpoints, go to Laravel: never the frontend's pages, which Laravel
- * would answer with a 404 in headless mode.
+ * the frontend's own. Only /backend and what's under it, the passkey
+ * endpoints and the emails' images go to Laravel: never the frontend's
+ * pages, which Laravel would answer with a 404 in headless mode.
  */
 export function laravelPath(pathname: string): string | null {
     if (pathname === PASSKEY_ENDPOINTS) {
+        return pathname;
+    }
+
+    if (
+        pathname.startsWith(EMAIL_IMAGES) &&
+        pathname.length > EMAIL_IMAGES.length
+    ) {
         return pathname;
     }
 
@@ -82,13 +96,24 @@ export async function proxyToLaravel(
         throw new TypeError(`[${url.pathname}] isn't Laravel's.`);
     }
 
-    const headers = upstreamHeaders(
-        request.headers,
-        forwardedFor(
+    let forwarded: Record<string, string>;
+
+    try {
+        forwarded = forwardedFor(
             { url: request.url, headers: request.headers, remoteAddress },
             options,
-        ),
-    );
+        );
+    } catch (error) {
+        if (error instanceof UnknownPeerError) {
+            console.error('[backend proxy]', error.message);
+
+            return json(500, 'Server Error');
+        }
+
+        throw error;
+    }
+
+    const headers = upstreamHeaders(request.headers, forwarded);
     const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
     const body = hasBody ? await readBody(request) : undefined;
 
@@ -136,19 +161,80 @@ export async function proxyToLaravel(
 
 /**
  * The body, buffered rather than streamed, since PHP's built-in server
- * (php artisan serve) can't read a chunked request body. Null when it's
- * larger than MAX_BODY_BYTES.
+ * (php artisan serve) can't read a chunked request body. Null, with the
+ * rest of the stream cancelled unread, once it's larger than
+ * MAX_BODY_BYTES, whatever Content-Length said (a chunked body has none).
  */
-async function readBody(request: Request): Promise<ArrayBuffer | null> {
+export async function readBody(
+    request: Request,
+    limit: number = MAX_BODY_BYTES,
+): Promise<Uint8Array<ArrayBuffer> | null> {
     const declared = Number(request.headers.get('content-length') ?? 0);
 
-    if (declared > MAX_BODY_BYTES) {
+    if (declared > limit) {
+        await request.body?.cancel().catch(() => {});
+
         return null;
     }
 
-    const body = await request.arrayBuffer();
+    if (request.body === null) {
+        return new Uint8Array(0);
+    }
 
-    return body.byteLength > MAX_BODY_BYTES ? null : body;
+    const reader = request.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+
+    for (;;) {
+        let chunk: ReadableStreamReadResult<Uint8Array>;
+
+        try {
+            chunk = await reader.read();
+        } catch (error) {
+            // The host server's own cap (srvx's maxRequestBodySize in
+            // server.mjs) stops the stream with a 413 error of its own.
+            if (tooLarge(error)) {
+                return null;
+            }
+
+            throw error;
+        }
+
+        const { done, value } = chunk;
+
+        if (done) {
+            break;
+        }
+
+        size += value.byteLength;
+
+        if (size > limit) {
+            await reader.cancel().catch(() => {});
+
+            return null;
+        }
+
+        chunks.push(value);
+    }
+
+    const body = new Uint8Array(size);
+    let offset = 0;
+
+    for (const chunk of chunks) {
+        body.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+
+    return body;
+}
+
+function tooLarge(error: unknown): boolean {
+    return (
+        typeof error === 'object' &&
+        error !== null &&
+        'status' in error &&
+        error.status === 413
+    );
 }
 
 function json(status: number, message: string): Response {

@@ -16,6 +16,13 @@ export interface ForwardingOptions {
     trustedProxies: BlockList;
     /** Where Laravel is mounted on this origin, sent as X-Forwarded-Prefix. */
     prefix: string;
+    /**
+     * This frontend's own origin, such as https://example.com, when it's
+     * configured (FRONTEND_URL). Then X-Forwarded-Host and -Proto always
+     * come from it, so whatever Host a request arrives with never reaches
+     * Laravel.
+     */
+    frontendOrigin?: URL;
 }
 
 /** The request as this server received it. */
@@ -27,6 +34,17 @@ export interface IncomingRequest {
 }
 
 /**
+ * Thrown when the socket's address is unknown, so the browser's address
+ * can't be told to Laravel. Refused rather than sent on without one, which
+ * Laravel would take as this server's own (loopback) address.
+ */
+export class UnknownPeerError extends Error {
+    constructor() {
+        super("The request's remote address is unknown.");
+    }
+}
+
+/**
  * The four headers Laravel trusts, worked out from the request this server
  * received. Only a trusted proxy's own forwarded headers are believed.
  */
@@ -35,14 +53,20 @@ export function forwardedFor(
     options: ForwardingOptions,
 ): Record<string, string> {
     const peer = normalizeAddress(request.remoteAddress);
-    const viaProxy = peer !== null && isTrusted(peer, options.trustedProxies);
+
+    if (peer === null) {
+        throw new UnknownPeerError();
+    }
+
+    const viaProxy = isTrusted(peer, options.trustedProxies);
     const url = new URL(request.url);
     const proto = viaProxy
-        ? first(request.headers.get('x-forwarded-proto'))
+        ? last(request.headers.get('x-forwarded-proto'))
         : null;
     const host = viaProxy
-        ? first(request.headers.get('x-forwarded-host'))
+        ? last(request.headers.get('x-forwarded-host'))
         : null;
+    const pinned = options.frontendOrigin;
 
     return {
         'x-forwarded-for': clientAddress(
@@ -50,11 +74,13 @@ export function forwardedFor(
             viaProxy ? request.headers.get('x-forwarded-for') : null,
             options.trustedProxies,
         ),
-        'x-forwarded-host': host ?? request.headers.get('host') ?? url.host,
-        'x-forwarded-proto':
-            proto === 'https' || proto === 'http'
-                ? proto
-                : url.protocol.slice(0, -1),
+        'x-forwarded-host':
+            pinned?.host ?? host ?? request.headers.get('host') ?? url.host,
+        'x-forwarded-proto': pinned
+            ? pinned.protocol.slice(0, -1)
+            : proto === 'https' || proto === 'http'
+              ? proto
+              : url.protocol.slice(0, -1),
         'x-forwarded-prefix': options.prefix,
     };
 }
@@ -65,14 +91,10 @@ export function forwardedFor(
  * trusted proxy: anything to the left of it is whatever the browser sent.
  */
 export function clientAddress(
-    peer: string | null,
+    peer: string,
     forwardedForHeader: string | null,
     trustedProxies: BlockList,
 ): string {
-    if (peer === null) {
-        return '';
-    }
-
     if (forwardedForHeader === null) {
         return peer;
     }
@@ -95,6 +117,9 @@ export function clientAddress(
  * The headers to send on to Laravel: the browser's own, without the ones
  * that only describe this hop, and without any forwarded header the
  * browser (or anything in front) sent, since only forwardedFor()'s count.
+ * A name with an underscore is dropped too: PHP reads "X_Forwarded_For"
+ * and "X-Forwarded-For" as the same header, so either spelling could
+ * stand in for ours.
  */
 export function upstreamHeaders(
     incoming: Headers,
@@ -109,6 +134,7 @@ export function upstreamHeaders(
         if (
             !dropped.has(name) &&
             !name.startsWith('x-forwarded-') &&
+            !name.includes('_') &&
             !connection.includes(name)
         ) {
             headers.set(name, value);
@@ -250,8 +276,12 @@ export function normalizeAddress(value: string | undefined): string | null {
     return isIP(address) === 0 ? null : address;
 }
 
-function first(value: string | null): string | null {
-    const item = value?.split(',', 1)[0]?.trim();
+/**
+ * The rightmost value of a list header: the one the trusted proxy itself
+ * added, rather than anything a client in front of it sent.
+ */
+function last(value: string | null): string | null {
+    const item = value?.split(',').at(-1)?.trim();
 
     return item ? item : null;
 }

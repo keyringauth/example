@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'vite-plus/test';
+import { readOptions } from './config';
 import {
     clientAddress,
     downstreamHeaders,
     forwardedFor,
     normalizeAddress,
     parseTrustedProxies,
+    UnknownPeerError,
     upstreamHeaders,
 } from './forwarding';
 import {
@@ -49,6 +51,14 @@ describe('which paths go to Laravel', () => {
         expect(laravelPath('/backend/login/challenge')).toBe(
             '/login/challenge',
         );
+    });
+
+    test("the emails' images, as they are", () => {
+        expect(laravelPath('/images/emails/logo.png')).toBe(
+            '/images/emails/logo.png',
+        );
+        expect(laravelPath('/images/emails/')).toBeNull();
+        expect(laravelPath('/images/other.png')).toBeNull();
     });
 
     test('the passkey endpoints, as they are', () => {
@@ -135,6 +145,54 @@ describe('forwarded headers', () => {
         ).toBe('192.0.2.10');
     });
 
+    test("a trusted proxy's host and scheme are its rightmost values", () => {
+        const headers = forwardedFor(
+            {
+                ...request,
+                headers: new Headers({
+                    host: 'localhost:3765',
+                    'x-forwarded-host': 'evil.example, example.com',
+                    'x-forwarded-proto': 'http, https',
+                }),
+                remoteAddress: '127.0.0.1',
+            },
+            options({ trustedProxies: parseTrustedProxies('127.0.0.1') }),
+        );
+
+        expect(headers['x-forwarded-host']).toBe('example.com');
+        expect(headers['x-forwarded-proto']).toBe('https');
+    });
+
+    test('FRONTEND_URL pins the host and scheme, whatever the request says', () => {
+        const headers = forwardedFor(
+            {
+                ...request,
+                headers: new Headers({
+                    host: 'evil.example',
+                    'x-forwarded-host': 'evil.example',
+                    'x-forwarded-proto': 'http',
+                }),
+                remoteAddress: '127.0.0.1',
+            },
+            options({
+                trustedProxies: parseTrustedProxies('127.0.0.1'),
+                frontendOrigin: new URL('https://example.com:8443'),
+            }),
+        );
+
+        expect(headers['x-forwarded-host']).toBe('example.com:8443');
+        expect(headers['x-forwarded-proto']).toBe('https');
+    });
+
+    test('an unknown peer is refused, never sent on without an address', () => {
+        expect(() =>
+            forwardedFor({ ...request, remoteAddress: undefined }, options()),
+        ).toThrow(UnknownPeerError);
+        expect(() =>
+            forwardedFor({ ...request, remoteAddress: 'nonsense' }, options()),
+        ).toThrow(UnknownPeerError);
+    });
+
     test('the Host keeps its port', () => {
         expect(
             forwardedFor(
@@ -196,6 +254,10 @@ describe('headers going in', () => {
                 'x-forwarded-port': '443',
                 'x-forwarded-server': 'evil',
                 'x-real-ip': '6.6.6.6',
+                X_Forwarded_For: '6.6.6.6',
+                x_forwarded_host: 'evil.example',
+                X_REAL_IP: '6.6.6.6',
+                accept_language: 'xx',
             }),
             {
                 'x-forwarded-for': '192.0.2.10',
@@ -352,6 +414,136 @@ describe('the proxy', () => {
         expect(calls).toHaveLength(0);
     });
 
+    test('refuses a chunked body over the cap as it reads, without calling Laravel', async () => {
+        const { calls, fetcher } = recorder();
+        const chunk = new Uint8Array(1024 * 1024);
+        let pulled = 0;
+        let cancelled = false;
+        const total = MAX_BODY_BYTES * 4;
+
+        const body = new ReadableStream<Uint8Array>({
+            pull(controller) {
+                if (pulled >= total) {
+                    controller.close();
+
+                    return;
+                }
+
+                pulled += chunk.byteLength;
+                controller.enqueue(chunk);
+            },
+            cancel() {
+                cancelled = true;
+            },
+        });
+
+        const response = await proxyToLaravel(
+            new Request('http://localhost:3765/backend/login', {
+                method: 'POST',
+                body,
+                duplex: 'half',
+            } as RequestInit),
+            '127.0.0.1',
+            options({ fetch: fetcher }),
+        );
+
+        expect(response.status).toBe(413);
+        expect(cancelled).toBe(true);
+        expect(pulled).toBeLessThan(total);
+        expect(pulled).toBeLessThanOrEqual(
+            MAX_BODY_BYTES + 2 * chunk.byteLength,
+        );
+        expect(calls).toHaveLength(0);
+    });
+
+    test('a body under the cap goes on whole, chunked or not', async () => {
+        const { calls, fetcher } = recorder();
+        const parts = ['{"a":', '1}'];
+
+        await proxyToLaravel(
+            new Request('http://localhost:3765/backend/login', {
+                method: 'POST',
+                body: new ReadableStream<Uint8Array>({
+                    start(controller) {
+                        for (const part of parts) {
+                            controller.enqueue(new TextEncoder().encode(part));
+                        }
+
+                        controller.close();
+                    },
+                }),
+                duplex: 'half',
+            } as RequestInit),
+            '127.0.0.1',
+            options({ fetch: fetcher }),
+        );
+
+        expect(new TextDecoder().decode(calls[0].init.body as Uint8Array)).toBe(
+            '{"a":1}',
+        );
+    });
+
+    test("answers a 413 when the host server's own cap stops the body", async () => {
+        const { calls, fetcher } = recorder();
+        const body = new ReadableStream<Uint8Array>({
+            pull(controller) {
+                controller.error(
+                    Object.assign(new Error('Too large'), { status: 413 }),
+                );
+            },
+        });
+
+        const response = await proxyToLaravel(
+            new Request('http://localhost:3765/backend/login', {
+                method: 'POST',
+                body,
+                duplex: 'half',
+            } as RequestInit),
+            '127.0.0.1',
+            options({ fetch: fetcher }),
+        );
+
+        expect(response.status).toBe(413);
+        expect(calls).toHaveLength(0);
+    });
+
+    test('refuses a request from an unknown peer with a 500', async () => {
+        const { calls, fetcher } = recorder();
+
+        const response = await proxyToLaravel(
+            new Request('http://localhost:3765/backend/api/me'),
+            undefined,
+            options({ fetch: fetcher }),
+        );
+
+        expect(response.status).toBe(500);
+        expect(calls).toHaveLength(0);
+    });
+
+    test('HEAD, 204 and 304 answers go back without a body', async () => {
+        for (const [method, status] of [
+            ['HEAD', 200],
+            ['GET', 204],
+            ['GET', 304],
+        ] as const) {
+            const { fetcher } = recorder(
+                () =>
+                    new Response(status === 200 ? '{"x":1}' : null, {
+                        status,
+                    }),
+            );
+
+            const response = await proxyToLaravel(
+                new Request('http://localhost:3765/backend/api/me', { method }),
+                '127.0.0.1',
+                options({ fetch: fetcher }),
+            );
+
+            expect(response.status).toBe(status);
+            expect(response.body).toBeNull();
+        }
+    });
+
     test('answers a 502 when Laravel is unreachable', async () => {
         const response = await proxyToLaravel(
             new Request('http://localhost:3765/backend/api/me'),
@@ -374,5 +566,39 @@ describe('the proxy', () => {
                 options(),
             ),
         ).rejects.toThrow(TypeError);
+    });
+});
+
+describe('settings', () => {
+    test('production needs LARAVEL_URL and FRONTEND_URL', () => {
+        expect(() => readOptions({ NODE_ENV: 'production' })).toThrow(
+            /LARAVEL_URL/,
+        );
+        expect(() =>
+            readOptions({
+                NODE_ENV: 'production',
+                LARAVEL_URL: 'http://127.0.0.1:8000',
+            }),
+        ).toThrow(/FRONTEND_URL/);
+        expect(
+            readOptions({
+                NODE_ENV: 'production',
+                LARAVEL_URL: 'http://127.0.0.1:8000',
+                FRONTEND_URL: 'https://example.com/app',
+            }).frontendOrigin?.href,
+        ).toBe('https://example.com/');
+    });
+
+    test('elsewhere they have defaults', () => {
+        const settings = readOptions({});
+
+        expect(settings.laravelUrl).toBe('http://127.0.0.1:8000');
+        expect(settings.frontendOrigin).toBeUndefined();
+    });
+
+    test('FRONTEND_URL must be an http or https URL', () => {
+        expect(() =>
+            readOptions({ FRONTEND_URL: 'ftp://example.com' }),
+        ).toThrow(TypeError);
     });
 });

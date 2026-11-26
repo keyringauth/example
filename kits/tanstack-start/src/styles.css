@@ -1,0 +1,9 @@
+/*
+ * Inter, then Tailwind, the design tokens and the base styles, from the
+ * theme every kit shares. Only what is particular to this app goes here.
+ */
+@import '@keyringjs/theme/fonts.css';
+@import '@keyringjs/theme';
+
+/* The shared components, which live outside this app's directory. */
+@source '../../../packages/ui-react/src';

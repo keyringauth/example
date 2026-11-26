@@ -1,0 +1,34 @@
+{
+    "name": "tanstack-start",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "vp dev",
+        "build": "vp build",
+        "start": "node server.mjs",
+        "test": "vp test",
+        "types:check": "tsc --noEmit"
+    },
+    "dependencies": {
+        "@keyringjs/keyring": "^0.2.0",
+        "@keyringjs/theme": "0.0.0",
+        "@keyringjs/ui-react": "0.0.0",
+        "@tanstack/react-router": "^1.170.46",
+        "@tanstack/react-start": "^1.169.7",
+        "lucide-react": "^0.475.0",
+        "react": "^19.2.0",
+        "react-dom": "^19.2.0",
+        "srvx": "^1.0.8"
+    },
+    "devDependencies": {
+        "@tailwindcss/vite": "^4.1.11",
+        "@types/node": "^22.13.5",
+        "@types/react": "^19.2.0",
+        "@types/react-dom": "^19.2.0",
+        "@vitejs/plugin-react": "^6.1.1",
+        "tailwindcss": "^4.0.0",
+        "typescript": "^5.7.2",
+        "vite": "npm:@voidzero-dev/vite-plus-core@1.4.0",
+        "vite-plus": "1.4.0"
+    }
+}

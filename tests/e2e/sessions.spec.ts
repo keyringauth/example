@@ -37,6 +37,14 @@ function sessions(page: Page) {
         .filter({ hasText: /signed in .+ · active/ });
 }
 
+/** The devices list's rows: where and when, but no sign in. */
+function devices(page: Page) {
+    return page
+        .getByRole('listitem')
+        .filter({ hasText: /active/ })
+        .filter({ hasNotText: /signed in/ });
+}
+
 async function expectSignedOut(page: Page): Promise<void> {
     await page.goto('/dashboard');
     await expect(page).toHaveURL(sentToLogin);
@@ -75,6 +83,27 @@ test('lists every session and ends one of them', async ({ page, browser }) => {
     // This one carries on.
     await page.goto('/dashboard');
     await expect(page).toHaveURL(/\/dashboard/);
+});
+
+test('signs another device out', async ({ page, browser }) => {
+    const user = createUser({ twoFactor: true });
+    await signInWithTwoFactors(page, user);
+    const elsewhere = await signInElsewhere(browser, user);
+
+    await page.goto('/settings/security');
+    await expect(devices(page)).toHaveCount(2);
+
+    // Only the other one can be signed out from here.
+    await devices(page)
+        .filter({ hasNotText: 'This device' })
+        .getByRole('button', { name: 'Sign out' })
+        .click();
+
+    await expect(
+        page.getByText('That device has been signed out.'),
+    ).toBeVisible();
+    await expect(sessions(page)).toHaveCount(1);
+    await expectSignedOut(elsewhere);
 });
 
 test('signs out the other sessions along with adding a sign-in method, when asked', async ({

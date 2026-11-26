@@ -50,3 +50,19 @@ test('a wrong current password stays on the security page', async ({
     await expect(page.getByText(/password is incorrect/i)).toBeVisible();
     await expect(page).toHaveURL(/\/settings\/security/);
 });
+
+test('starts an email change, and cancels it', async ({ page }) => {
+    const user = createUser({ twoFactor: true });
+    await signInAndOpenSettings(page, user);
+
+    await page.getByLabel('New email address').fill(`new-${user.email}`);
+    await page.getByRole('button', { name: 'Send confirmation' }).click();
+    await expect(page.getByText(`Changing to new-${user.email}`)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Cancel the change' }).click();
+    await expect(
+        page.getByText('The email change was cancelled.'),
+    ).toBeVisible();
+    await expect(page.getByLabel('New email address')).toBeVisible();
+    await expect(page).toHaveURL(/\/settings\/profile/);
+});

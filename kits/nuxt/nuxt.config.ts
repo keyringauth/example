@@ -109,6 +109,17 @@ export default defineNuxtConfig({
             '@keyringjs/ui-vue', // @monorepo-only
         ],
     },
+    hooks: {
+        // Nuxt's error handler renders app/error.vue, and leaves a request
+        // that asks for JSON to the next: server/error.ts, before Nitro's
+        // own, which would say whatever host X-Forwarded-Host gave.
+        'nitro:config'(config) {
+            config.errorHandler = [
+                ...[config.errorHandler ?? []].flat(),
+                resolve(root, 'server/error.ts'),
+            ];
+        },
+    },
     nitro: {
         preset: 'node-server',
         typescript: {

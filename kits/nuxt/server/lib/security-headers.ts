@@ -20,12 +20,21 @@ export const documentHeaders: Record<string, string> = {
     'cross-origin-opener-policy': 'same-origin-allow-popups',
 };
 
+/**
+ * Every page rendered on the server is one visitor's, with their session:
+ * never stored, by the browser or anything in between, unless the page
+ * says otherwise (the pages emailed links open send `no-store`).
+ */
+export const documentCacheControl = 'no-store, private';
+
 type HeaderValue = string | number | readonly string[] | undefined;
 
 /**
- * A page's headers with the security headers added, when it's an HTML page.
- * `alreadySet` says which the response has already been given some other
- * way (a route rule), which keep their own value too.
+ * A page's headers with the security headers added, and Cache-Control,
+ * when it's an HTML page: one whose type is text/html, or that has no type
+ * yet, such as a redirect, which h3 sends as HTML. `alreadySet` says which
+ * the response has already been given some other way (a route rule),
+ * which keep their own value too.
  */
 export function withDocumentHeaders<T extends Record<string, HeaderValue>>(
     headers: T,
@@ -36,13 +45,19 @@ export function withDocumentHeaders<T extends Record<string, HeaderValue>>(
     );
     const type = headers[present.get('content-type') ?? 'content-type'];
 
-    if (typeof type !== 'string' || !type.startsWith('text/html')) {
+    if (
+        type !== undefined &&
+        !(typeof type === 'string' && type.startsWith('text/html'))
+    ) {
         return headers;
     }
 
     const added: Record<string, string> = {};
 
-    for (const [name, value] of Object.entries(documentHeaders)) {
+    for (const [name, value] of Object.entries({
+        ...documentHeaders,
+        'cache-control': documentCacheControl,
+    })) {
         if (!present.has(name) && !alreadySet(name)) {
             added[name] = value;
         }

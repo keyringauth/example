@@ -24,7 +24,7 @@ jobs:
         outputs:
             kits: ${{ steps.list.outputs.kits }}
         steps:
-            - uses: actions/checkout@v5
+            - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
             # Each kit's repository comes from its kit.json, and the deploy key
             # for it from a secret named after the kit:
@@ -67,14 +67,14 @@ jobs:
             DB_CONNECTION: sqlite
             CACHE_STORE: array
         steps:
-            - uses: actions/checkout@v5
+            - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-            - uses: shivammathur/setup-php@v2
+            - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
               with:
                   php-version: '8.5'
                   coverage: none
 
-            - uses: actions/setup-node@v5
+            - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
               with:
                   node-version: lts/*
                   cache: npm
@@ -106,14 +106,14 @@ jobs:
         env:
             E2E_KIT: ${{ matrix.kit }}
         steps:
-            - uses: actions/checkout@v5
+            - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-            - uses: shivammathur/setup-php@v2
+            - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
               with:
                   php-version: '8.5'
                   coverage: none
 
-            - uses: actions/setup-node@v5
+            - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
               with:
                   node-version: lts/*
                   cache: npm
@@ -124,7 +124,7 @@ jobs:
             - run: npx playwright test
 
             - if: failure()
-              uses: actions/upload-artifact@v4
+              uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
               with:
                   name: browser-${{ matrix.kit }}
                   path: test-results/
@@ -142,14 +142,14 @@ jobs:
             KIT: ${{ matrix.kit.name }}
             EXPORT: ${{ github.workspace }}/../starter-${{ matrix.kit.name }}
         steps:
-            - uses: actions/checkout@v5
+            - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-            - uses: shivammathur/setup-php@v2
+            - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
               with:
                   php-version: '8.5'
                   coverage: none
 
-            - uses: actions/setup-node@v5
+            - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
               with:
                   node-version: lts/*
                   cache: npm
@@ -162,7 +162,7 @@ jobs:
                   node bin/export-kit.mjs "$KIT" "$EXPORT"
                   tar -czf "$RUNNER_TEMP/export.tgz" -C "$EXPORT" .
 
-            - uses: actions/upload-artifact@v4
+            - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
               with:
                   name: starter-${{ matrix.kit.name }}
                   path: ${{ runner.temp }}/export.tgz
@@ -242,7 +242,7 @@ jobs:
                   fi
 
             - if: steps.target.outputs.skip == 'false'
-              uses: actions/download-artifact@v4
+              uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
               with:
                   name: starter-${{ matrix.kit.name }}
                   path: ${{ runner.temp }}

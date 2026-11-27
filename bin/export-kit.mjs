@@ -4,9 +4,14 @@
  * Laravel app: the shape `laravel new --using=keyringphp/starter-<kit>`
  * installs, and what CI pushes to each kit's read-only repository.
  *
- *     node bin/export-kit.mjs <kit> <outdir> [--force] [--skip-lock]
+ *     node bin/export-kit.mjs <kit> <outdir> [--force] [--skip-lock] [--allow-dirty]
  *
- * Driven by kits/<kit>/kit.json. The steps, in order:
+ * Driven by kits/<kit>/kit.json. It refuses a working tree whose tracked
+ * files have changes git hasn't committed, since what it copies is the
+ * working tree: a Keyring checkout linked for local work (a path repository
+ * in composer.json, a `file:` dependency in package.json) would ship with
+ * the export. --allow-dirty exports the working tree as it is anyway. The
+ * steps, in order:
  *
  *   1. Copy every file git tracks, as it is in the working tree, minus the
  *      monorepo's own tooling and the kit's `exclude` list. Untracked files
@@ -241,6 +246,42 @@ function trackedFiles(root) {
         .sort();
 }
 
+/**
+ * The tracked files with changes git hasn't committed, staged or not, as
+ * `git status --porcelain` lists them. Untracked files don't count: they're
+ * never exported.
+ */
+function uncommittedChanges(root) {
+    return execFileSync(
+        'git',
+        ['status', '--porcelain', '--untracked-files=no'],
+        { cwd: root, encoding: 'utf8' },
+    )
+        .split('\n')
+        .filter(Boolean);
+}
+
+/**
+ * Whether `workspace` is one of the monorepo's npm workspaces: a directory
+ * with a package.json, matched by an entry of the root package.json's
+ * `workspaces` (a path, or a directory followed by `/*`).
+ */
+function isWorkspace(root, workspace) {
+    if (!fs.existsSync(path.join(root, workspace, 'package.json'))) {
+        return false;
+    }
+
+    const patterns = readJson(path.join(root, 'package.json')).workspaces ?? [];
+
+    return (
+        Array.isArray(patterns) ? patterns : (patterns.packages ?? [])
+    ).some((pattern) =>
+        pattern.endsWith('/*')
+            ? path.posix.dirname(workspace) === pattern.slice(0, -2)
+            : workspace === pattern,
+    );
+}
+
 function copyFile(from, to) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.rmSync(to, { force: true });
@@ -275,8 +316,8 @@ function looksLikeExport(dir, root) {
     }
 }
 
-function run(command, args, cwd) {
-    console.log(`  $ ${command} ${args.join(' ')}`);
+function run(command, args, cwd, log = console.log) {
+    log(`  $ ${command} ${args.join(' ')}`);
     execFileSync(command, args, { cwd, stdio: 'inherit' });
 }
 
@@ -354,12 +395,41 @@ export function workspaceLock(lock, workspaces) {
     };
 }
 
+/**
+ * A headless kit's frontend gets a package-lock.json of its own: the
+ * workspaces' part of the monorepo's lock (workspaceLock()), which npm then
+ * trims to what the frontend's package.json uses, filling in its root
+ * entry, without moving a version.
+ */
+export function lockFrontend({ root, frontendDir, workspaces, log }) {
+    writeJson(
+        path.join(frontendDir, 'package-lock.json'),
+        workspaceLock(
+            readJson(path.join(root, 'package-lock.json')),
+            workspaces,
+        ),
+    );
+    run(
+        'npm',
+        [
+            'install',
+            '--package-lock-only',
+            '--ignore-scripts',
+            '--no-audit',
+            '--no-fund',
+        ],
+        frontendDir,
+        log,
+    );
+}
+
 export function exportKit({
     root = repositoryRoot,
     kit: kitName,
     out: outArg,
     force = false,
     skipLock = false,
+    allowDirty = false,
     log = console.log,
 }) {
     const manifestPath = path.join(root, 'kits', kitName, 'kit.json');
@@ -390,6 +460,14 @@ export function exportKit({
         fail(
             'frontend needs a `dir` (one directory, with a trailing /) and ' +
                 'the `workspace` it comes from',
+        );
+    }
+
+    if (frontend !== null && !isWorkspace(root, frontend.workspace)) {
+        fail(
+            `frontend: ${frontend.workspace} isn't one of the monorepo's ` +
+                "workspaces (a directory with a package.json that the root's " +
+                '`workspaces` lists)',
         );
     }
 
@@ -429,6 +507,17 @@ export function exportKit({
         fs.rmSync(out, { recursive: true, force: true });
     }
 
+    const changes = allowDirty ? [] : uncommittedChanges(root);
+
+    if (changes.length > 0) {
+        fail(
+            'these tracked files have uncommitted changes, which the export ' +
+                'would ship (such as a Keyring checkout linked for local ' +
+                'work), so commit or stash them, export a clean worktree, or ' +
+                `pass --allow-dirty:\n  ${changes.join('\n  ')}`,
+        );
+    }
+
     fs.mkdirSync(out, { recursive: true });
 
     log(`Exporting ${kit.name} to ${out}`);
@@ -461,7 +550,6 @@ export function exportKit({
         : [];
 
     const importRules = Object.fromEntries(apps.map((app) => [app, {}]));
-    const inlined = new Set();
     // Inlined files the formatter leaves alone, as the monorepo's does
     // (shadcn's primitives), even when their imports change.
     const unformatted = new Set();
@@ -494,7 +582,6 @@ export function exportKit({
 
             copyFile(path.join(root, file), path.join(out, target));
             written.add(target);
-            inlined.add(target);
 
             if (
                 (entry.unformatted ?? []).some((skipped) =>
@@ -751,27 +838,12 @@ export function exportKit({
         // A headless kit's frontend: its workspace's part of the monorepo's
         // lock, as a lock of its own.
         if (frontend) {
-            const frontendDir = path.join(out, frontend.dir);
-            const frontendLock = path.join(frontendDir, 'package-lock.json');
-
-            writeJson(
-                frontendLock,
-                workspaceLock(readJson(path.join(root, 'package-lock.json')), [
-                    frontend.workspace,
-                    ...inlinedWorkspaces,
-                ]),
-            );
-            run(
-                'npm',
-                [
-                    'install',
-                    '--package-lock-only',
-                    '--ignore-scripts',
-                    '--no-audit',
-                    '--no-fund',
-                ],
-                frontendDir,
-            );
+            lockFrontend({
+                root,
+                frontendDir: path.join(out, frontend.dir),
+                workspaces: [frontend.workspace, ...inlinedWorkspaces],
+                log,
+            });
         }
 
         const lockfiles = apps.map((app) => `${app}package-lock.json`);
@@ -822,11 +894,11 @@ function main() {
     const flags = new Set(args.filter((arg) => arg.startsWith('--')));
     const [kit, out] = args.filter((arg) => !arg.startsWith('--'));
     const usage =
-        'Usage: node bin/export-kit.mjs <kit> <outdir> [--force] [--skip-lock]\n\n' +
+        'Usage: node bin/export-kit.mjs <kit> <outdir> [--force] [--skip-lock] [--allow-dirty]\n\n' +
         `Kits: ${listKits().join(', ') || '(none)'}`;
 
     const unknown = [...flags].filter(
-        (flag) => !['--force', '--skip-lock'].includes(flag),
+        (flag) => !['--force', '--skip-lock', '--allow-dirty'].includes(flag),
     );
 
     if (unknown.length > 0 || !kit || !out) {
@@ -844,6 +916,7 @@ function main() {
             out,
             force: flags.has('--force'),
             skipLock: flags.has('--skip-lock'),
+            allowDirty: flags.has('--allow-dirty'),
         });
     } catch (error) {
         if (error instanceof ExportError) {

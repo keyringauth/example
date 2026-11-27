@@ -8,6 +8,7 @@ import {
     applyEnv,
     ExportError,
     exportKit,
+    lockFrontend,
     mergePatch,
     rewriteImports,
     stripMonorepoOnly,
@@ -242,6 +243,95 @@ void describe('workspaceLock', () => {
     });
 });
 
+void describe('lockFrontend', () => {
+    void test('gives a frontend the lock of its workspace, trimmed to what it uses, offline', () => {
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'export-lock-test-'));
+        const root = path.join(tmp, 'repo');
+        const frontendDir = path.join(tmp, 'out', 'frontend');
+        const clsx = {
+            version: '2.1.1',
+            resolved: 'https://registry.npmjs.org/clsx/-/clsx-2.1.1.tgz',
+            integrity:
+                'sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==',
+            license: 'MIT',
+            engines: { node: '>=6' },
+        };
+        const env = {
+            offline: process.env.npm_config_offline,
+            cache: process.env.npm_config_cache,
+        };
+
+        fs.mkdirSync(root, { recursive: true });
+        fs.mkdirSync(frontendDir, { recursive: true });
+        fs.writeFileSync(
+            path.join(root, 'package-lock.json'),
+            JSON.stringify({
+                name: 'monorepo',
+                lockfileVersion: 3,
+                requires: true,
+                packages: {
+                    '': { workspaces: ['kits/*'] },
+                    'kits/app': { dependencies: { clsx: '^2.1.1' } },
+                    // The workspace's own version wins over the hoisted one.
+                    'kits/app/node_modules/clsx': clsx,
+                    'node_modules/clsx': { ...clsx, version: '1.0.0' },
+                    // Only the monorepo's root uses this one.
+                    'node_modules/left-pad': {
+                        version: '1.3.0',
+                        resolved:
+                            'https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz',
+                    },
+                    'node_modules/app': { resolved: 'kits/app', link: true },
+                },
+            }),
+        );
+        fs.writeFileSync(
+            path.join(frontendDir, 'package.json'),
+            JSON.stringify({
+                name: 'frontend',
+                private: true,
+                dependencies: { clsx: '^2.1.1' },
+            }),
+        );
+
+        // Everything it needs is in the lock already, so npm never asks the
+        // registry, and an empty cache proves it.
+        process.env.npm_config_offline = 'true';
+        process.env.npm_config_cache = path.join(tmp, 'npm-cache');
+
+        try {
+            lockFrontend({
+                root,
+                frontendDir,
+                workspaces: ['kits/app'],
+                log: () => {},
+            });
+
+            const lock = JSON.parse(
+                fs.readFileSync(
+                    path.join(frontendDir, 'package-lock.json'),
+                    'utf8',
+                ),
+            );
+
+            assert.deepEqual(lock.packages, {
+                '': { name: 'frontend', dependencies: { clsx: '^2.1.1' } },
+                'node_modules/clsx': clsx,
+            });
+        } finally {
+            for (const [key, value] of Object.entries(env)) {
+                if (value === undefined) {
+                    delete process.env[`npm_config_${key}`];
+                } else {
+                    process.env[`npm_config_${key}`] = value;
+                }
+            }
+
+            fs.rmSync(tmp, { recursive: true, force: true });
+        }
+    });
+});
+
 void describe('exportKit', () => {
     let tmp;
     let root;
@@ -266,6 +356,9 @@ void describe('exportKit', () => {
             kit: 'demo',
             out,
             skipLock: true,
+            // The fixture's files are staged, never committed: only the test
+            // for it checks the working tree is clean.
+            allowDirty: true,
             log: () => {},
             ...options,
         });
@@ -681,6 +774,7 @@ void describe('exportKit', () => {
                 kit: 'headless',
                 out: path.join(tmp, 'headless'),
                 skipLock: true,
+                allowDirty: true,
                 log: () => {},
             });
 
@@ -736,8 +830,75 @@ void describe('exportKit', () => {
                     /frontend needs a `dir`/,
                 );
             }
+
+            // A directory with no package.json, or none at all, is no
+            // workspace to take a lock from.
+            for (const workspace of ['kits/demo', 'kits/nowhere', 'vendor']) {
+                write('kits/demo/kit.json', {
+                    ...manifest,
+                    frontend: { dir: 'frontend/', workspace },
+                });
+
+                assert.throws(
+                    () => exportTo(path.join(tmp, 'bad-frontend')),
+                    /isn't one of the monorepo's workspaces/,
+                );
+            }
         } finally {
             write('kits/demo/kit.json', manifest);
+        }
+    });
+
+    void test('refuses uncommitted changes, which would ship, unless allowed', () => {
+        const git = (...args) =>
+            execFileSync(
+                'git',
+                [
+                    '-c',
+                    'user.name=Test',
+                    '-c',
+                    'user.email=test@example.invalid',
+                    '-c',
+                    'commit.gpgsign=false',
+                    ...args,
+                ],
+                { cwd: root },
+            );
+        const composer = fs.readFileSync(path.join(root, 'composer.json'));
+
+        git('commit', '-q', '-m', 'fixture');
+
+        try {
+            // A clean tree exports, untracked files and all left behind.
+            exportTo(path.join(tmp, 'clean'), { allowDirty: false });
+
+            // A Keyring checkout linked in, uncommitted.
+            write('composer.json', {
+                ...JSON.parse(composer.toString()),
+                repositories: [{ type: 'path', url: '/home/me/keyring' }],
+            });
+
+            assert.throws(
+                () => exportTo(path.join(tmp, 'dirty'), { allowDirty: false }),
+                (error) =>
+                    error instanceof ExportError &&
+                    error.message.includes('uncommitted changes') &&
+                    error.message.includes('composer.json'),
+            );
+            assert.ok(!fs.existsSync(path.join(tmp, 'dirty')));
+
+            // Staged is still uncommitted.
+            track();
+            assert.throws(
+                () => exportTo(path.join(tmp, 'dirty'), { allowDirty: false }),
+                /uncommitted changes/,
+            );
+
+            const out = exportTo(path.join(tmp, 'dirty'), { allowDirty: true });
+            assert.match(read(out, 'composer.json'), /\/home\/me\/keyring/);
+        } finally {
+            fs.writeFileSync(path.join(root, 'composer.json'), composer);
+            track();
         }
     });
 

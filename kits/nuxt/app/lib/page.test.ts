@@ -88,6 +88,42 @@ describe("a page's middleware", () => {
         ).rejects.toMatchObject({
             statusCode: 500,
             statusMessage: 'Server Error',
+            fatal: true,
+        });
+    });
+
+    // In the browser Nuxt only shows its error page for a fatal error: any
+    // other just cancels the navigation, and the user sees nothing happen.
+    test('is the error page in the browser too, as a fatal error', async () => {
+        renderAsServer(false);
+        answers.push({
+            ok: false,
+            status: 404,
+            data: { message: 'Not Found' },
+        });
+
+        await expect(
+            (loadPage('/dashboard') as Middleware)(to('/dashboard')),
+        ).rejects.toMatchObject({
+            statusCode: 404,
+            statusMessage: 'Not Found',
+            fatal: true,
+        });
+    });
+
+    test('is a fatal 500 when nothing answered', async () => {
+        renderAsServer(false);
+        const { laravelGet } = await import('./laravel');
+        vi.mocked(laravelGet).mockRejectedValueOnce(
+            new TypeError('Failed to fetch'),
+        );
+
+        await expect(
+            (loadPage('/dashboard') as Middleware)(to('/dashboard')),
+        ).rejects.toMatchObject({
+            statusCode: 500,
+            message: 'Failed to fetch',
+            fatal: true,
         });
     });
 

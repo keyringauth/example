@@ -63,9 +63,16 @@ export function navigateTo(to: string, options?: { external?: boolean }) {
 
 export function createError(input: {
     statusCode: number;
-    statusMessage: string;
+    statusMessage?: string;
+    message?: string;
+    fatal?: boolean;
+    unhandled?: boolean;
+    cause?: unknown;
 }) {
-    return Object.assign(new Error(input.statusMessage), input);
+    return Object.assign(
+        new Error(input.statusMessage ?? input.message ?? ''),
+        input,
+    );
 }
 
 export const NuxtLink = defineComponent({

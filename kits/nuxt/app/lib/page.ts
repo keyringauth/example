@@ -1,7 +1,6 @@
 import { computed, type ComputedRef, type Ref } from 'vue';
 import type { RouteLocationNormalized } from 'vue-router';
 import {
-    createError,
     defineNuxtRouteMiddleware,
     useHead,
     useRoute,
@@ -10,6 +9,7 @@ import {
 import { follow, LaravelError, Redirect } from '~/keyring/navigate';
 import { hydrating } from './hydrating';
 import { laravelGet, pageProps } from './laravel';
+import { loadFailed } from './load-failed';
 import { useMe, useShared } from './me';
 import { redirectTo } from './redirect';
 import { title } from './title';
@@ -36,8 +36,9 @@ function pageState<P>(name: unknown): Ref<PageState<P> | null> {
  * decides whether the user may see it. A page goes on with its props, and
  * anything else goes where Laravel says (keyring/navigate.ts' follow()): a
  * 423 to /confirm and back, a hold to Settings → Security with its reason.
- * Anything else that fails is Nuxt's error page, rather than an empty
- * form, or, with `emailed`, the emailed link's own (EmailedLinkError).
+ * Anything else that fails is Nuxt's error page (lib/load-failed.ts),
+ * rather than an empty form, in the browser too, or, with `emailed`, the
+ * emailed link's own (EmailedLinkError).
  */
 export function loadPage(
     path: string | ((to: RouteLocationNormalized) => string),
@@ -79,14 +80,7 @@ export function loadPage(
                 return;
             }
 
-            if (error instanceof LaravelError) {
-                throw createError({
-                    statusCode: error.status ?? 502,
-                    statusMessage: error.message,
-                });
-            }
-
-            throw error;
+            throw loadFailed(error);
         }
     });
 }

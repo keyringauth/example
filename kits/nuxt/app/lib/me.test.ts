@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
+import { renderAsServer, resetState } from '../../test/nuxt';
 import type { LaravelAnswer } from './laravel';
 
 const answers: LaravelAnswer[] = [];
@@ -10,7 +11,8 @@ vi.mock('./laravel', () => ({
 }));
 vi.mock('~/keyring/notices', () => ({ forgetIntended }));
 
-const { loadMe } = await import('./me');
+const { loadMe, useMe } = await import('./me');
+const { default: meMiddleware } = await import('~/middleware/01.me.global');
 
 const guest = {
     name: 'App',
@@ -20,6 +22,8 @@ const guest = {
 };
 
 beforeEach(() => {
+    resetState();
+    renderAsServer(false);
     answers.length = 0;
     forgetIntended.mockClear();
 });
@@ -71,5 +75,33 @@ describe('loadMe()', () => {
         });
 
         await expect(loadMe()).rejects.toThrow('Server Error');
+    });
+});
+
+describe("every page's /api/me", () => {
+    test('is loaded for the page', async () => {
+        answers.push({ ok: true, status: 200, data: guest });
+
+        await (meMiddleware as () => Promise<unknown>)();
+
+        expect(useMe().value).toEqual({ shared: guest, signedOut: null });
+    });
+
+    // Nuxt only shows its error page in the browser for a fatal error: any
+    // other just cancels the navigation, and nothing seems to happen.
+    test("is Nuxt's error page when it fails, in the browser too", async () => {
+        answers.push({
+            ok: false,
+            status: 503,
+            data: { message: 'Service Unavailable' },
+        });
+
+        await expect(
+            (meMiddleware as () => Promise<unknown>)(),
+        ).rejects.toMatchObject({
+            statusCode: 503,
+            statusMessage: 'Service Unavailable',
+            fatal: true,
+        });
     });
 });

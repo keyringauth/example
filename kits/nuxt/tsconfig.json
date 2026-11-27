@@ -1,0 +1,11 @@
+{
+    // Nuxt writes the real config into .nuxt (`nuxt prepare`, or any
+    // `nuxt` command): the app's, the server's, and the aliases.
+    "files": [],
+    "references": [
+        { "path": "./.nuxt/tsconfig.app.json" },
+        { "path": "./.nuxt/tsconfig.server.json" },
+        { "path": "./.nuxt/tsconfig.shared.json" },
+        { "path": "./.nuxt/tsconfig.node.json" }
+    ]
+}

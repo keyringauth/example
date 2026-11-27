@@ -1,0 +1,36 @@
+{
+    "name": "nuxt-kit",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "nuxt dev",
+        "build": "nuxt build",
+        "check": "vp check",
+        "check:fix": "vp check --fix",
+        "start": "node server.mjs",
+        "test": "vp test",
+        "types:check": "nuxt typecheck"
+    },
+    "dependencies": {
+        "@keyringjs/keyring": "^0.2.0",
+        "@keyringjs/theme": "0.0.0",
+        "@keyringjs/ui-vue": "0.0.0",
+        "lucide-vue-next": "^0.475.0",
+        "nuxt": "^4.7.0",
+        "vue": "^3.5.46",
+        "vue-router": "^5.5.3",
+        "vue-sonner": "^2.0.9"
+    },
+    "devDependencies": {
+        "@tailwindcss/vite": "^4.1.11",
+        "@types/node": "^22.13.5",
+        "@vitejs/plugin-vue": "^6.0.11",
+        "@vue/test-utils": "^2.4.6",
+        "happy-dom": "^21.0.4",
+        "tailwindcss": "^4.0.0",
+        "typescript": "^5.7.2",
+        "vite": "npm:@voidzero-dev/vite-plus-core@1.4.0",
+        "vite-plus": "1.4.0",
+        "vue-tsc": "^3.3.14"
+    }
+}

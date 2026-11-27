@@ -120,7 +120,9 @@
     "package": {
         "scripts": {
             "dev:tanstack": null,
+            "dev:nuxt": null,
             "test:browser:tanstack": null,
+            "test:browser:nuxt": null,
             "test:browser:screenshots": null,
             "test:browser": null,
             "test:browser:octane": null,

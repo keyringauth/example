@@ -1,0 +1,8 @@
+/*
+ * Inter, then Tailwind, the design tokens and the base styles, from the
+ * theme every kit shares. Only what is particular to this app goes here.
+ */
+@import '@keyringjs/theme/fonts.css';
+@import '@keyringjs/theme';
+
+@source '../../../packages/ui-vue/src'; /* @monorepo-only (the shared components, outside this app) */

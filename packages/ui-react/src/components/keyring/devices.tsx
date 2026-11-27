@@ -1,6 +1,10 @@
 import { router } from '@keyringjs/ui-react/adapter';
 import { Laptop } from 'lucide-react';
-import { ago } from '@keyringjs/ui-react/keyring/format';
+import {
+    Address,
+    Ago,
+    Details,
+} from '@keyringjs/ui-react/components/keyring/details';
 import RowIcon from '@keyringjs/ui-react/components/keyring/row-icon';
 import { Badge } from '@keyringjs/ui-react/badge';
 import { Button } from '@keyringjs/ui-react/button';
@@ -57,13 +61,16 @@ export default function Devices({ devices }: { devices: DeviceRow[] }) {
                                 )}
                             </p>
                             <p className="text-xs text-muted-foreground">
-                                {[
-                                    place(device.location),
-                                    device.ip,
-                                    `active ${ago(device.lastActiveAt)}`,
-                                ]
-                                    .filter(Boolean)
-                                    .join(' · ')}
+                                <Details
+                                    parts={[
+                                        place(device.location),
+                                        device.ip && <Address ip={device.ip} />,
+                                        <Ago
+                                            prefix="active"
+                                            at={device.lastActiveAt}
+                                        />,
+                                    ]}
+                                />
                             </p>
                         </div>
                         {!device.current && (

@@ -68,8 +68,10 @@ if [[ "$kit" == tanstack-start ]]; then
     laravel=$!
     trap 'kill "$laravel" 2>/dev/null || true' EXIT
 
+    # On 127.0.0.1, as PHP's server below: the browser still opens
+    # localhost, and both kits see (and show) the same address.
     cd kits/tanstack-start
-    HOST=localhost PORT="$PORT" \
+    HOST=127.0.0.1 PORT="$PORT" \
         LARAVEL_URL="http://127.0.0.1:$LARAVEL_PORT" \
         FRONTEND_URL="http://localhost:$PORT" \
         node server.mjs &
@@ -90,8 +92,8 @@ if [[ "${E2E_SERVER:-php}" == octane ]]; then
         --workers="${E2E_OCTANE_WORKERS:-1}" --max-requests="${E2E_OCTANE_MAX_REQUESTS:-1000}"
 fi
 
-# PHP's own server; Laravel's router script finds index.php in the working
-# directory.
+# PHP's own server, on 127.0.0.1 (the browser opens localhost); Laravel's
+# router script finds index.php in the working directory.
 export PHP_CLI_SERVER_WORKERS=4
 cd public
-exec php -S "localhost:$PORT" ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php
+exec php -S "127.0.0.1:$PORT" ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php

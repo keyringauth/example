@@ -21,9 +21,12 @@ export default defineConfig({
     snapshotPathTemplate: '{testDir}/screenshots/{arg}{ext}',
     expect: {
         toHaveScreenshot: {
-            // A little room for font rendering, and nothing more: a page
-            // that drifts from the other kit's should fail.
-            maxDiffPixelRatio: 0.01,
+            // Made in Playwright's image, as CI runs them
+            // (tests/e2e/container.sh), so they match to the pixel. A few
+            // pixels of room, for a CPU that rasterizes a curve a shade
+            // differently, and no more: a page that drifts from the other
+            // kit's, even by one control or one word, fails.
+            maxDiffPixels: 50,
             threshold: 0.2,
             animations: 'disabled',
             caret: 'hide',

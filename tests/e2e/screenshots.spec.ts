@@ -16,10 +16,12 @@ import {
  * changes from run to run is masked: times and IP addresses. The pages are
  * shot as they load, so no QR code or recovery code is on them.
  *
- * To make them again after changing a page on purpose, change both kits,
- * then run `npm run test:browser:screenshots` (the Inertia kit, with
- * --update-snapshots) and check the TanStack kit still matches with
- * `npm run test:browser:tanstack -- screenshots`.
+ * They're made with the browser in Playwright's Docker image, as CI runs
+ * them (tests/e2e/container.sh). To make them again after changing a page
+ * on purpose, change both kits, then run `npm run test:browser:screenshots`
+ * (the Inertia kit, with --update-snapshots) and check the TanStack kit
+ * still matches with `E2E_KIT=tanstack-start tests/e2e/container.sh
+ * screenshots`.
  */
 
 const sizes = {
@@ -31,14 +33,16 @@ const schemes = ['light', 'dark'] as const;
 
 const password = 'a passphrase long enough alone';
 
-/** What changes from one run to the next, covered in the screenshots. */
+/**
+ * What changes from one run to the next, covered in the screenshots: times
+ * ("this minute", in a <time>) and IP addresses (in a span of their own,
+ * components/keyring/details.tsx), and nothing around them, so a change to
+ * a place, a hint or the wording still shows.
+ */
 function dynamic(page: Page): Locator[] {
     return [
         page.locator('time'),
-        // A device's or session's line: where, and when.
-        page.locator('p').filter({
-            hasText: /\b\d{1,3}(\.\d{1,3}){3}\b|::1|this minute|\bago\b/,
-        }),
+        page.getByText(/^(\d{1,3}(\.\d{1,3}){3}|[\da-f]*:[\da-f:]+)$/i),
     ];
 }
 

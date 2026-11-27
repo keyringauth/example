@@ -6,7 +6,11 @@ import {
     ShieldAlert,
     type LucideIcon,
 } from 'lucide-react';
-import { ago } from '@keyringjs/ui-react/keyring/format';
+import {
+    Address,
+    Ago,
+    Details,
+} from '@keyringjs/ui-react/components/keyring/details';
 import { Badge } from '@keyringjs/ui-react/badge';
 import {
     InsetCard,
@@ -15,11 +19,7 @@ import {
     InsetCardList,
     InsetCardTitle,
 } from '@keyringjs/ui-react/inset-card';
-import {
-    factorList,
-    factorName,
-    fullDate,
-} from '@keyringjs/ui-react/keyring/format';
+import { factorList, factorName } from '@keyringjs/ui-react/keyring/format';
 
 export type ActivityRow = {
     id: string;
@@ -300,8 +300,19 @@ export default function Activity({ activity }: { activity: ActivityRow[] }) {
                     const Icon = iconFor(event.type);
                     const severity = severities[event.severity];
                     const where = namesDevice(event.type)
-                        ? event.ip && `From ${event.ip}`
-                        : [event.device, event.ip].filter(Boolean).join(' · ');
+                        ? event.ip && (
+                              <>
+                                  From <Address ip={event.ip} />
+                              </>
+                          )
+                        : (event.device || event.ip) && (
+                              <Details
+                                  parts={[
+                                      event.device,
+                                      event.ip && <Address ip={event.ip} />,
+                                  ]}
+                              />
+                          );
 
                     return (
                         <li key={event.id} className="flex gap-3 px-4 py-3">
@@ -329,13 +340,9 @@ export default function Activity({ activity }: { activity: ActivityRow[] }) {
                                     </p>
                                 )}
                                 <p className="text-xs text-muted-foreground">
-                                    {where && `${where} · `}
-                                    <time
-                                        dateTime={event.at}
-                                        title={fullDate(event.at)}
-                                    >
-                                        {ago(event.at)}
-                                    </time>
+                                    <Details
+                                        parts={[where, <Ago at={event.at} />]}
+                                    />
                                 </p>
                             </div>
                         </li>

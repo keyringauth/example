@@ -52,7 +52,7 @@ import { Input } from '@keyringjs/ui-react/input';
 import { Label } from '@keyringjs/ui-react/label';
 import { Spinner } from '@keyringjs/ui-react/spinner';
 import { run } from '@keyringjs/ui-react/keyring/actions';
-import { ago } from '@keyringjs/ui-react/keyring/format';
+import { Ago, Details } from '@keyringjs/ui-react/components/keyring/details';
 
 /**
  * A sign-in method as Keyring's factors present it (name, hint, when it was
@@ -473,16 +473,21 @@ function AuthenticatorItem({
                     </p>
                 )}
                 <p className="text-xs text-muted-foreground">
-                    {isRecovery
-                        ? `${authenticator.remaining ?? 0} ${authenticator.remaining === 1 ? 'code' : 'codes'} left${authenticator.replace ? ' · one has been used, so make a new set and save it' : ''}`
-                        : [
-                              label,
-                              note,
-                              authenticator.hint,
-                              `last used ${ago(authenticator.lastUsedAt)}`,
-                          ]
-                              .filter(Boolean)
-                              .join(' · ')}
+                    {isRecovery ? (
+                        `${authenticator.remaining ?? 0} ${authenticator.remaining === 1 ? 'code' : 'codes'} left${authenticator.replace ? ' · one has been used, so make a new set and save it' : ''}`
+                    ) : (
+                        <Details
+                            parts={[
+                                label,
+                                note,
+                                authenticator.hint,
+                                <Ago
+                                    prefix="last used"
+                                    at={authenticator.lastUsedAt}
+                                />,
+                            ]}
+                        />
+                    )}
                 </p>
             </div>
 

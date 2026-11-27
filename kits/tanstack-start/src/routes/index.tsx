@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
+import { ChevronRight } from 'lucide-react';
 import AppLogoMark from '@keyringjs/ui-react/components/app-logo-mark';
 import { Button } from '@keyringjs/ui-react/button';
 import { useShared } from '@/lib/shared';
@@ -51,8 +52,13 @@ function Welcome() {
                         </h1>
                         <p className="text-base text-muted-foreground sm:text-lg">
                             Sign in with a password or a passkey, add a second
-                            factor, and see where you’re signed in from Settings
-                            → Security.
+                            factor, and see where you’re signed in from Settings{' '}
+                            <ChevronRight
+                                role="img"
+                                aria-label="then"
+                                className="inline size-[1em] align-[-0.125em]"
+                            />{' '}
+                            Security.
                         </p>
                         <div className="flex flex-wrap gap-3 pt-1">
                             {auth.user ? (

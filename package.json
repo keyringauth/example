@@ -19,7 +19,7 @@
         "emails:dev": "maizzle serve",
         "test:browser": "playwright test",
         "test:browser:tanstack": "E2E_KIT=tanstack-start playwright test",
-        "test:browser:screenshots": "playwright test screenshots --update-snapshots=all",
+        "test:browser:screenshots": "tests/e2e/container.sh screenshots --update-snapshots=all",
         "test:browser:octane": "E2E_SERVER=octane playwright test",
         "emails:images": "node resources/emails/images.mjs"
     },

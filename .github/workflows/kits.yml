@@ -95,10 +95,15 @@ jobs:
 
     # The Playwright suite (tests/e2e), screenshots included, against each
     # kit: the Inertia app Laravel serves, and the TanStack kit with Laravel
-    # headless behind its proxy. Both compare against the same screenshots.
+    # headless behind its proxy. Both compare against the same screenshots,
+    # made in this same image (the README's "Screenshots"), so the browser,
+    # its fonts and its libraries render them pixel for pixel. Its version is
+    # the @playwright/test in package-lock.json.
     browser:
         name: Browser tests (${{ matrix.kit }})
         runs-on: ubuntu-latest
+        container:
+            image: mcr.microsoft.com/playwright:v1.65.0-noble
         strategy:
             fail-fast: false
             matrix:
@@ -120,7 +125,7 @@ jobs:
 
             - run: composer install --no-interaction --no-progress
             - run: npm ci
-            - run: npx playwright install --with-deps chromium
+            # The image has the browsers already.
             - run: npx playwright test
 
             - if: failure()

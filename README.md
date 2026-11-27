@@ -428,16 +428,16 @@ The specs don't know which kit they drive: the paths, labels and words are the s
 
 ### Screenshots
 
-`tests/e2e/screenshots.spec.ts` shoots every page (the guest pages, the second step and step-up, the dashboard and the settings pages, a held user's security page, and the pages emailed links open), in light and dark, at a desktop's and a phone's width. Both kits compare against the same screenshots, in `tests/e2e/screenshots`, made from the Inertia kit, so a page that drifts from the other kit's fails. A pixel may be a little off for font rendering, and 1% of a page's pixels may differ, and no more. Times and IP addresses are masked. The builds leave the demo out (`VITE_DEMO=false`), and both kits load the same Inter files (`@keyringjs/theme/fonts.css` has the ones the Inertia kit's Bunny fonts serve), so the kits match to the pixel.
+`tests/e2e/screenshots.spec.ts` shoots every page (the guest pages, the second step and step-up, the dashboard and the settings pages, a held user's security page, and the pages emailed links open), in light and dark, at a desktop's and a phone's width. Both kits compare against the same screenshots, in `tests/e2e/screenshots`, made from the Inertia kit, so a page that drifts from the other kit's fails. They're made with the browser in Playwright's Docker image (`mcr.microsoft.com/playwright:v<the installed @playwright/test>-noble`), the one CI's browser job runs in, so they match to the pixel: no more than 50 pixels of a page may differ, which one missing control or changed word is far over. Only times and IP addresses are masked, each on its own (`components/keyring/details.tsx` puts them in a `<time>` and a `<span>`), so a place, a hint or the wording around them still counts. The builds leave the demo out (`VITE_DEMO=false`), both kits load the same Inter files from `@keyringjs/theme` (no font comes from another site, so the job needs no CDN), and the welcome page's arrow is an icon, since `→` isn't in Inter and would fall back to whatever font the system has.
 
-After changing how a page looks on purpose, change it in both kits (or in `packages/ui-react`), then make the screenshots again from the Inertia kit, and check the TanStack kit against them:
+After changing how a page looks on purpose, change it in both kits (or in `packages/ui-react`), then make the screenshots again from the Inertia kit, and check the TanStack kit against them, with Docker running:
 
 ```bash
-npm run test:browser:screenshots              # the Inertia kit, with --update-snapshots=all
-npm run test:browser:tanstack -- screenshots  # the TanStack kit against them
+npm run test:browser:screenshots                           # the Inertia kit, with --update-snapshots=all
+E2E_KIT=tanstack-start tests/e2e/container.sh screenshots  # the TanStack kit against them
 ```
 
-Look the new screenshots over before committing them. They're made on Linux, in Playwright's Chromium, as CI runs them: on another system, fonts may render differently enough to fail.
+`tests/e2e/container.sh` runs the app here, as usual, and the browser in that image, on the host's network, so it needs Docker on Linux. Arguments go to `playwright test`, so `tests/e2e/container.sh` on its own runs every spec that way. Look the new screenshots over before committing them. Run with a browser outside the image (`npm run test:browser`), the screenshots may differ by more than that.
 
 To run the same tests under Octane, with one long-lived FrankenPHP worker (the strictest check that nothing leaks from one person's request to the next):
 

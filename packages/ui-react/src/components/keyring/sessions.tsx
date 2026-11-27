@@ -6,7 +6,11 @@ import {
 import { router } from '@keyringjs/ui-react/adapter';
 import { MonitorSmartphone } from 'lucide-react';
 import { useState } from 'react';
-import { ago } from '@keyringjs/ui-react/keyring/format';
+import {
+    Address,
+    Ago,
+    Details,
+} from '@keyringjs/ui-react/components/keyring/details';
 import RowIcon from '@keyringjs/ui-react/components/keyring/row-icon';
 import { Badge } from '@keyringjs/ui-react/badge';
 import { Button } from '@keyringjs/ui-react/button';
@@ -103,18 +107,26 @@ export default function Sessions({
                                 )}
                             </p>
                             <p className="text-xs text-muted-foreground">
-                                {[
-                                    place(
-                                        session.device
-                                            ? locations[session.device]
-                                            : null,
-                                    ),
-                                    session.ip,
-                                    `signed in ${ago(session.signedInAt)}`,
-                                    `active ${ago(session.lastActiveAt)}`,
-                                ]
-                                    .filter(Boolean)
-                                    .join(' · ')}
+                                <Details
+                                    parts={[
+                                        place(
+                                            session.device
+                                                ? locations[session.device]
+                                                : null,
+                                        ),
+                                        session.ip && (
+                                            <Address ip={session.ip} />
+                                        ),
+                                        <Ago
+                                            prefix="signed in"
+                                            at={session.signedInAt}
+                                        />,
+                                        <Ago
+                                            prefix="active"
+                                            at={session.lastActiveAt}
+                                        />,
+                                    ]}
+                                />
                             </p>
                         </div>
                         <Button

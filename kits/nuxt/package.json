@@ -8,7 +8,7 @@
         "check": "nuxt prepare && vp check",
         "check:fix": "nuxt prepare && vp check --fix",
         "start": "node server.mjs",
-        "test": "vp test",
+        "test": "nuxt prepare && vp test",
         "types:check": "nuxt typecheck"
     },
     "dependencies": {

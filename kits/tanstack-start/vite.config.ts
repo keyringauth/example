@@ -74,7 +74,8 @@ export default defineConfig({
     test: {
         include: ['src/**/*.test.{ts,tsx}'],
     },
-    // `npm run check`, as the backend's: in the monorepo, the root's runs.
+    // `npm run check`, with the same rules as the backend's.
+    // In the monorepo, the root's config runs it instead. // @monorepo-only
     lint: {
         ignorePatterns: [
             'node_modules/**',

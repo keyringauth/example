@@ -6,10 +6,11 @@
 #
 # - inertia-react: the app on $PORT, with PHP's own server, or with Octane
 #   when E2E_SERVER=octane.
-# - tanstack-start: Laravel headless on $LARAVEL_PORT (127.0.0.1 only), and
-#   the TanStack kit's production server on $PORT, passing /backend on to it.
+# - tanstack-start and nuxt, the headless kits: Laravel headless on
+#   $LARAVEL_PORT (127.0.0.1 only), and the kit's production server on $PORT,
+#   passing /backend on to it.
 #
-# Both builds leave out the demo's pages and links (VITE_DEMO=false), so the
+# Every build leaves out the demo's pages and links (VITE_DEMO=false), so the
 # kits show the same pages. Playwright runs this.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -19,7 +20,7 @@ export VITE_DEMO=false
 kit="${E2E_KIT:-inertia-react}"
 database="$PWD/database/e2e.sqlite"
 
-if [[ "$kit" == tanstack-start ]]; then
+if [[ "$kit" == tanstack-start || "$kit" == nuxt ]]; then
     frontend="APP_FRONTEND=headless"
 else
     frontend="APP_FRONTEND=inertia"
@@ -55,8 +56,8 @@ rm -f "$database" public/hot
 touch "$database"
 php artisan migrate --seed --force --no-interaction >/dev/null
 
-if [[ "$kit" == tanstack-start ]]; then
-    (cd kits/tanstack-start && npm run build >/dev/null)
+if [[ "$frontend" == APP_FRONTEND=headless ]]; then
+    (cd "kits/$kit" && npm run build >/dev/null)
 
     # Laravel on loopback only, where it trusts the kit's forwarded headers.
     (
@@ -69,8 +70,9 @@ if [[ "$kit" == tanstack-start ]]; then
     trap 'kill "$laravel" 2>/dev/null || true' EXIT
 
     # On 127.0.0.1, as PHP's server below: the browser still opens
-    # localhost, and both kits see (and show) the same address.
-    cd kits/tanstack-start
+    # localhost, and every kit sees (and shows) the same address. Each kit's
+    # `npm start` is its server.mjs.
+    cd "kits/$kit"
     HOST=127.0.0.1 PORT="$PORT" \
         LARAVEL_URL="http://127.0.0.1:$LARAVEL_PORT" \
         FRONTEND_URL="http://localhost:$PORT" \

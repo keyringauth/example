@@ -6,14 +6,14 @@ import { baseURL, env, server } from './env';
 
 /**
  * The login page, where a page that needs a session sends a guest. The
- * TanStack kit keeps the page they were on in ?redirect=, where Laravel
+ * headless kits keep the page they were on in ?redirect=, where Laravel
  * keeps it in the session.
  */
 export const sentToLogin = /\/login(\?redirect=[^&#]+)?$/;
 
 /**
- * A request's path on Laravel. The TanStack kit sends the browser's
- * requests to Laravel through /backend on its own origin.
+ * A request's path on Laravel. The headless kits send the browser's
+ * requests to Laravel through /backend on their own origin.
  */
 export function laravelPath(url: string): string {
     return new URL(url).pathname.replace(/^\/backend(?=\/)/, '');

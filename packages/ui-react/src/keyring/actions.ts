@@ -9,8 +9,8 @@ import { toast } from 'sonner';
 /**
  * Run one of Keyring's JSON calls from the security page.
  *
- * - 423 means the change needs a fresh verification: follow Keyring's
- *   redirect to the confirm page, which comes back here afterwards.
+ * - 423 means the change needs a fresh verification: go to the confirm
+ *   page Keyring names, which comes back here afterwards.
  * - Other errors become a toast (validation errors use their first message).
  *   Closing the browser's passkey prompt isn't an error.
  * - On success, Keyring's message is shown (pass `success` to say something
@@ -41,7 +41,18 @@ export async function run<T>(
         return result;
     } catch (error) {
         if (error instanceof KeyringRequestError && error.status === 423) {
-            router.visit(error.data.redirect);
+            // Laravel's URL for the confirm page, and Keyring's name for it:
+            // Inertia goes to the URL, a headless kit to its own page.
+            const confirm = {
+                url: String(error.data.redirect),
+                method: 'get' as const,
+                page:
+                    typeof error.data.page === 'string'
+                        ? error.data.page
+                        : undefined,
+            };
+
+            router.visit(confirm);
 
             return null;
         }

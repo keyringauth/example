@@ -13,8 +13,12 @@ import { title } from '@/lib/title';
 export const Route = createFileRoute('/_app/dashboard')({
     // Laravel's GET /dashboard has no props, but it's where Laravel says
     // whether this user may see it: verified, with a second factor.
-    loader: async ({ location }) => {
-        await follow(await laravelGet('/dashboard'), location.href);
+    loader: async ({ context, location }) => {
+        await follow(
+            await laravelGet('/dashboard'),
+            location.href,
+            context.me.shared.auth.user?.id,
+        );
     },
     head: ({ match }) => ({
         meta: [{ title: title('Dashboard', match.context) }],

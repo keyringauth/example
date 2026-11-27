@@ -1,5 +1,6 @@
 import { useForm } from '@keyringjs/keyring/react-headless';
 import { useRouter } from '@tanstack/react-router';
+import InputError from '@keyringjs/ui-react/components/input-error';
 import { Button } from '@keyringjs/ui-react/button';
 import {
     Dialog,
@@ -82,6 +83,10 @@ export default function DeleteUser() {
                                 });
                             }}
                         >
+                            {/* Why it didn't, when it goes nowhere: a 429,
+                                a 419, no answer at all. */}
+                            <InputError message={form.error ?? undefined} />
+
                             <DialogFooter className="gap-2">
                                 <DialogClose asChild>
                                     <Button

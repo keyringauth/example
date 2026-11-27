@@ -33,9 +33,13 @@ type Props = {
 
 /** Settings → Profile, the Inertia app's page. */
 export const Route = createFileRoute('/_app/settings/profile')({
-    loader: async ({ location }) =>
+    loader: async ({ context, location }) =>
         pageProps<Props>(
-            await follow(await laravelGet('/settings/profile'), location.href),
+            await follow(
+                await laravelGet('/settings/profile'),
+                location.href,
+                context.me.shared.auth.user?.id,
+            ),
         ),
     head: ({ match }) => ({
         meta: [{ title: title('Profile settings', match.context) }],
@@ -105,6 +109,9 @@ function Profile() {
                         />
                         <InputError message={nameForm.errors.name} />
                     </div>
+
+                    {/* A failure that's no field's, such as a 429. */}
+                    <InputError message={nameForm.error ?? undefined} />
 
                     <Button
                         disabled={nameForm.processing}

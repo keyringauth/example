@@ -4,9 +4,16 @@ import type { LaravelAnswer } from '@/lib/laravel';
 
 const setNotice = vi.fn(async () => {});
 const setIntended = vi.fn(async () => {});
+const forgetIntended = vi.fn(async () => {});
 const rememberAlerts = vi.fn();
 
-vi.mock('./notices', () => ({ setNotice, setIntended, rememberAlerts }));
+vi.mock('./notices', () => ({
+    setNotice,
+    setIntended,
+    forgetIntended,
+    rememberAlerts,
+    getSignedInUser: () => null,
+}));
 
 const { carryOver, follow, LaravelError, targetFor } =
     await import('./navigate');
@@ -16,9 +23,13 @@ function answer(status: number, data: Record<string, any>): LaravelAnswer {
 }
 
 /** Where follow() redirected to, or what it threw. */
-async function followed(value: LaravelAnswer, here = '/dashboard') {
+async function followed(
+    value: LaravelAnswer,
+    here = '/dashboard',
+    user: number | null = 7,
+) {
     try {
-        return { returned: await follow(value, here) };
+        return { returned: await follow(value, here, user) };
     } catch (error) {
         if (isRedirect(error)) {
             return { redirect: error.options.href };
@@ -31,6 +42,7 @@ async function followed(value: LaravelAnswer, here = '/dashboard') {
 beforeEach(() => {
     setNotice.mockClear();
     setIntended.mockClear();
+    forgetIntended.mockClear();
     rememberAlerts.mockClear();
 });
 
@@ -79,8 +91,27 @@ describe('follow()', () => {
             message: 'Add a second factor first.',
             status: 'enroll-first',
         });
-        // For Security to carry on to, once a second factor gets them in.
-        expect(setIntended).toHaveBeenCalledWith('/dashboard');
+        // For Security to carry on to, once a second factor gets them in:
+        // this user, and this hold, only.
+        expect(setIntended).toHaveBeenCalledWith({
+            path: '/dashboard',
+            user: 7,
+            hold: 'enroll-first',
+        });
+    });
+
+    test('a hold keeps nothing without a signed-in user to keep it for', async () => {
+        await followed(
+            answer(403, {
+                status: 'change-password',
+                message: 'Choose a new password first.',
+                redirect: 'http://localhost:3765/settings/security',
+            }),
+            '/dashboard',
+            null,
+        );
+
+        expect(setIntended).not.toHaveBeenCalled();
     });
 
     test("a hold from Security itself, or from an emailed link's page, keeps nothing", async () => {
@@ -140,6 +171,18 @@ describe('follow()', () => {
 });
 
 describe('carryOver()', () => {
+    test('a session Keyring ended forgets the page a hold kept', async () => {
+        await carryOver({
+            page: 'login',
+            redirect: null,
+            status: 'signed-out',
+            httpStatus: 401,
+            answer: { message: "You've been signed out." },
+        });
+
+        expect(forgetIntended).toHaveBeenCalled();
+    });
+
     test("a sign in's alerts are kept", async () => {
         const alerts = [{ type: 'second_factor_failed', at: 'now' }];
 

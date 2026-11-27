@@ -1,3 +1,4 @@
+import { forgetIntended } from '@/keyring/notices';
 import { laravelGet } from './laravel';
 import type { SharedProps } from './types';
 
@@ -15,6 +16,7 @@ export type Me = {
  * session, the next call answers a 401 `signed-out` once, and the ones after
  * it 200 as a guest: that 401 is kept as `signedOut`, for a page that needs
  * a session to show on the login page, and the guest's props are loaded.
+ * The page a hold kept for that session is forgotten.
  */
 export async function loadMe(): Promise<Me> {
     const answer = await laravelGet('/api/me');
@@ -27,6 +29,10 @@ export async function loadMe(): Promise<Me> {
         const guest = await laravelGet('/api/me');
 
         if (guest.ok) {
+            if (answer.data.status === 'signed-out') {
+                await forgetIntended();
+            }
+
             return {
                 shared: guest.data as SharedProps,
                 signedOut:

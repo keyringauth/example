@@ -15,7 +15,8 @@ import { takeIntended } from './notices';
  * a page it served. This frontend keeps that page itself when it follows a
  * hold (keyring/navigate.ts), so adding a second factor gives it back as
  * `continue`, and the shared components carry on to it once the recovery
- * codes are saved, as the Inertia app's do.
+ * codes are saved, as the Inertia app's do. Only to a user Keyring held
+ * for a second factor, and only the page it kept for them.
  */
 export * from '@keyringjs/keyring/react-headless';
 
@@ -34,7 +35,7 @@ function withContinue<T extends Record<string, any>>(
         return result;
     }
 
-    const back = localPath(takeIntended());
+    const back = localPath(takeIntended('enroll-first'));
 
     return back ? { ...result, continue: back } : result;
 }

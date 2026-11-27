@@ -6,6 +6,7 @@ import {
     signInWithTwoFactors,
     type TestUser,
 } from './helpers';
+import { kit } from './env';
 
 /**
  * Sign in and reach Settings the way a person does: one full page load (the
@@ -71,6 +72,53 @@ test('starts an email change, and cancels it', async ({ page }) => {
     ).toBeVisible();
     await expect(page.getByLabel('New email address')).toBeVisible();
     await expect(page).toHaveURL(/\/settings\/profile/);
+
+    // The status was for that page once: coming back doesn't show it again.
+    await page.getByRole('link', { name: 'Appearance', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/appearance/);
+    await page.getByRole('link', { name: 'Profile', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/profile/);
+    await expect(page.getByLabel('New email address')).toBeVisible();
+    await expect(
+        page.getByText('The email change was cancelled.'),
+    ).toBeHidden();
+});
+
+/**
+ * Keyring's form routes take six tries a minute. The seventh is Laravel's
+ * 429, which is no field's error: the TanStack kit's form shows it in a
+ * toast. (The Inertia kit gets Laravel's error page for it, as Inertia
+ * shows any answer that isn't a page.)
+ */
+test('too many tries at the password say so', async ({ page }) => {
+    test.skip(kit !== 'tanstack-start', "the Inertia kit's is Inertia's");
+
+    const user = createUser({ twoFactor: true });
+    await signInAndOpenSettings(page, user);
+
+    await page.getByRole('link', { name: 'Security' }).click();
+    await expect(page).toHaveURL(/\/settings\/security/);
+    await page.getByRole('button', { name: 'Change', exact: true }).click();
+
+    for (let attempt = 1; attempt <= 7; attempt++) {
+        await page.getByLabel('Current password').fill('not the password');
+        await page
+            .getByLabel('New password', { exact: true })
+            .fill('a new passphrase long enough');
+        await page
+            .getByLabel('Confirm new password')
+            .fill('a new passphrase long enough');
+        await page.getByRole('button', { name: 'Save' }).click();
+
+        if (attempt < 7) {
+            await expect(
+                page.getByText(/password is incorrect/i),
+            ).toBeVisible();
+        }
+    }
+
+    await expect(page.getByText('Too Many Attempts.')).toBeVisible();
+    await expect(page).toHaveURL(/\/settings\/security/);
 });
 
 /**

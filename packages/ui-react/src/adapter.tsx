@@ -20,8 +20,13 @@ import type { User } from '@keyringjs/ui-react/types';
 
 export type Method = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'query';
 
-/** Where a link goes: a path, or a Wayfinder route (`dashboard()`). */
-export type Href = string | { url: string; method: Method };
+/**
+ * Where a link goes: a path, or a Wayfinder route (`dashboard()`). A route
+ * can name Keyring's page for it too, such as `confirm` for a 423's
+ * `redirect`: Inertia goes to the URL, a headless kit to its own page of
+ * that name, since the URL is Laravel's.
+ */
+export type Href = string | { url: string; method: Method; page?: string };
 
 export type InertiaLinkProps = Omit<
     AnchorHTMLAttributes<HTMLElement>,
@@ -39,6 +44,12 @@ export type InertiaLinkProps = Omit<
 export type FormRenderProps = {
     /** The first message for each field Laravel refused. */
     errors: Record<string, string>;
+    /**
+     * A headless kit's: why the form failed when it's no field's, such as
+     * a 429 or no answer at all, which it also shows in a toast. Inertia's
+     * Form has none, so the shared components don't read it.
+     */
+    error?: string | null;
     processing: boolean;
     resetAndClearErrors: (...fields: string[]) => void;
 };

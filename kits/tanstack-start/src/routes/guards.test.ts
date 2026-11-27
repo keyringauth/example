@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import type { Me } from '@/lib/me';
 
 const setNotice = vi.fn(async () => {});
+const forgetIntended = vi.fn(async () => {});
 
-vi.mock('@/keyring/notices', () => ({ setNotice }));
+vi.mock('@/keyring/notices', () => ({ setNotice, forgetIntended }));
 
 const { Route: App } = await import('./_app');
 const { Route: Guest } = await import('./_guest');
@@ -57,13 +58,17 @@ async function guard(
     return undefined;
 }
 
-beforeEach(() => setNotice.mockClear());
+beforeEach(() => {
+    setNotice.mockClear();
+    forgetIntended.mockClear();
+});
 
 describe('pages that need a session', () => {
     test('let a signed-in user through', async () => {
         expect(
             await guard(App, { me: me(true) }, '/dashboard'),
         ).toBeUndefined();
+        expect(forgetIntended).not.toHaveBeenCalled();
     });
 
     test('send a guest to the login page, and back afterwards', async () => {
@@ -71,6 +76,8 @@ describe('pages that need a session', () => {
             await guard(App, { me: me(false) }, '/settings/profile?x=1'),
         ).toBe('/login?redirect=%2Fsettings%2Fprofile%3Fx%3D1');
         expect(setNotice).not.toHaveBeenCalled();
+        // The session a hold kept a page for is over.
+        expect(forgetIntended).toHaveBeenCalled();
     });
 
     test("take Keyring's message when the session just ended", async () => {

@@ -221,13 +221,14 @@ test('holds someone who has to change their password on the page where they do',
         .fill('a new passphrase long enough');
     await page.getByRole('button', { name: 'Save' }).click();
 
+    // On to the page the hold kept them from, with the status.
+    await expect(page).toHaveURL(/\/settings\/profile/);
     await expect(
         page.getByText('Your password has been changed.'),
     ).toBeVisible();
+
+    await page.goto('/settings/security');
     await expect(
         page.getByText('Choose a new password to carry on', { exact: true }),
     ).toBeHidden();
-
-    await page.goto('/settings/profile');
-    await expect(page).toHaveURL(/\/settings\/profile/);
 });

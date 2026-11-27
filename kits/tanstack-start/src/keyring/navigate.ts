@@ -7,7 +7,14 @@ import { redirect, useRouter } from '@tanstack/react-router';
 import { isEmailedLink } from '@/lib/emailed-links';
 import type { LaravelAnswer } from '@/lib/laravel';
 import { localPath } from '@/lib/local-path';
-import { rememberAlerts, setIntended, setNotice } from './notices';
+import {
+    forgetIntended,
+    getSignedInUser,
+    rememberAlerts,
+    setIntended,
+    setNotice,
+    type Hold,
+} from './notices';
 
 /**
  * This frontend's route for each of Keyring's pages. Laravel's routes have
@@ -28,7 +35,7 @@ export const pages: Record<string, string> = {
 const HOME = '/dashboard';
 
 /** The statuses of the 403s that hold a user on Settings → Security. */
-const holds = ['enroll-first', 'change-password'];
+const holds: string[] = ['enroll-first', 'change-password'] satisfies Hold[];
 
 /**
  * A failed read from Laravel that a route's loader can't go on from, with
@@ -114,11 +121,19 @@ function comeBackTo(
  * message ("check your email", "you've been signed out"), why a hold
  * sends the user to Settings → Security, the reason a sign in ran out, and
  * a sign in's "was this you?" alerts. A hold also keeps `here`, the page it
- * kept the user from, for Security to carry on to (keyring/client.ts).
+ * kept the user from, for `user` (the signed-in user's id) to carry on to
+ * once it's lifted (keyring/client.ts, lib/router-adapter.tsx). In the
+ * browser, `user` defaults to the one signed in in this tab. A session
+ * Keyring has ended forgets that page.
  */
-export async function carryOver(to: Destination, here?: string): Promise<void> {
+export async function carryOver(
+    to: Destination,
+    here?: string,
+    user: number | null | undefined = getSignedInUser(),
+): Promise<void> {
     if (
         here !== undefined &&
+        typeof user === 'number' &&
         to.httpStatus === 403 &&
         holds.includes(to.status ?? '')
     ) {
@@ -129,8 +144,12 @@ export async function carryOver(to: Destination, here?: string): Promise<void> {
             !isEmailedLink(path.split('?')[0]) &&
             path.split('?')[0] !== '/settings/security'
         ) {
-            await setIntended(path);
+            await setIntended({ path, user, hold: to.status as Hold });
         }
+    }
+
+    if (to.status === 'signed-out') {
+        await forgetIntended();
     }
 
     if (to.status === 'authenticated') {
@@ -184,10 +203,13 @@ export function useKeyringNavigate() {
  * Router follows on the server and in the browser alike. A 403 for an
  * unverified address, which names no page, goes to the verify-email page.
  * An answer that goes nowhere and isn't a page throws a LaravelError.
+ * `user` is the signed-in user's id, from the route's context, which a
+ * hold keeps the page for (carryOver()).
  */
 export async function follow(
     answer: LaravelAnswer,
     here: string,
+    user?: number | null,
 ): Promise<LaravelAnswer> {
     if (answer.ok && typeof answer.data.props === 'object') {
         return answer;
@@ -216,7 +238,7 @@ export async function follow(
         );
     }
 
-    await carryOver(to, here);
+    await carryOver(to, here, user);
 
     throw redirect({ href: target });
 }

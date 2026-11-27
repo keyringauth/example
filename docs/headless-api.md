@@ -385,7 +385,7 @@ Only put the frontend under a path on an origin you fully control. The session c
 
 ## What Doesn't Work Headless
 
-- **Coming back after signing in, confirming or enrolling.** Keyring only remembers pages Laravel served, and its JSON answers have no `continue` to go back to after enrolling. Keep the page the user was going to in the frontend, in `?redirect=`, and only follow a path that starts with a single `/`.
+- **Coming back after signing in, confirming, enrolling or changing a password.** Keyring only remembers pages Laravel served, and its JSON answers have no `continue` to go back to after a hold is lifted. Keep the page the user was going to in the frontend, and only follow a path that starts with a single `/`. For signing in and confirming, `?redirect=` on the login or confirm page does. A hold's `403` sends the user to the security page with no query of its own, so keep that page somewhere that survives the redirect, such as a short-lived cookie, tied to the user and the hold (`enroll-first` or `change-password`), and forget it when the session ends. Go there once a second factor is added, or once `PUT /user/password` answers `password-updated` for a user who was held to change it.
 - **`GET /settings`.** It's a `404` in headless mode: the frontend sends its own `/settings` on to its profile page.
 
 <!-- @monorepo-only:start -->

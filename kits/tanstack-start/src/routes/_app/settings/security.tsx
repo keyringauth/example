@@ -15,7 +15,7 @@ import { Alert, AlertDescription, AlertTitle } from '@keyringjs/ui-react/alert';
 import { Badge } from '@keyringjs/ui-react/badge';
 import { InsetCard, InsetCardBody } from '@keyringjs/ui-react/inset-card';
 import { follow } from '@/keyring/navigate';
-import { useNotice } from '@/keyring/notices';
+import { forgetIntended, useNotice } from '@/keyring/notices';
 import { laravelGet, pageProps } from '@/lib/laravel';
 import { useFlashed } from '@/lib/router-adapter';
 import { title } from '@/lib/title';
@@ -41,9 +41,13 @@ type Props = {
  * holds a user who has to add a second factor or choose a new password.
  */
 export const Route = createFileRoute('/_app/settings/security')({
-    loader: async ({ location }) =>
+    loader: async ({ context, location }) =>
         pageProps<Props>(
-            await follow(await laravelGet('/settings/security'), location.href),
+            await follow(
+                await laravelGet('/settings/security'),
+                location.href,
+                context.me.shared.auth.user?.id,
+            ),
         ),
     head: ({ match }) => ({
         meta: [{ title: title('Security settings', match.context) }],
@@ -111,6 +115,14 @@ function Security() {
             toast.success(flashed.statusMessage);
         }
     }, [flashed]);
+
+    // Nothing holds them now, so no page a hold kept is waiting: one left
+    // from a hold that ended some other way never sends them on later.
+    useEffect(() => {
+        if (hasSecondFactor && !mustChangePassword) {
+            void forgetIntended();
+        }
+    }, [hasSecondFactor, mustChangePassword]);
 
     return (
         <>

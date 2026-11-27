@@ -1,6 +1,13 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
-import { intendedCookie } from './notices';
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    test,
+    vi,
+} from 'vite-plus/test';
+import { intendedCookie, setSignedInUser, type Hold } from './notices';
 
 const added = {
     authenticator: { factor: 'passkey', id: '1', name: 'Passkey' },
@@ -15,12 +22,18 @@ vi.mock('@keyringjs/keyring/react-headless', async (original) => ({
 
 const { confirmEnrollment, enroll } = await import('./client');
 
-function intend(path: string): void {
-    document.cookie = `${intendedCookie(false)}=${encodeURIComponent(path)}; Path=/`;
+function intend(
+    path: string,
+    { user = 7, hold = 'enroll-first' }: { user?: number; hold?: Hold } = {},
+): void {
+    document.cookie = `${intendedCookie(false)}=${encodeURIComponent(JSON.stringify({ path, user, hold }))}; Path=/`;
 }
+
+beforeEach(() => setSignedInUser(7));
 
 afterEach(() => {
     document.cookie = `${intendedCookie(false)}=; Path=/; Max-Age=0`;
+    setSignedInUser(null);
 });
 
 describe("Keyring's helpers, as the shared components use them", () => {
@@ -46,6 +59,20 @@ describe("Keyring's helpers, as the shared components use them", () => {
         intend('/dashboard');
 
         expect(await confirmEnrollment('email-code', {})).toEqual(added);
+        expect(document.cookie).toContain(intendedCookie(false));
+    });
+
+    test("another user's page is never theirs, and is forgotten", async () => {
+        intend('/settings/profile', { user: 8 });
+
+        expect(await enroll('passkey')).toEqual(added);
+        expect(document.cookie).not.toMatch(/keyring_intended=[^;]/);
+    });
+
+    test('a page a password hold kept waits for that hold, not a second factor', async () => {
+        intend('/settings/profile', { hold: 'change-password' });
+
+        expect(await enroll('passkey')).toEqual(added);
         expect(document.cookie).toContain(intendedCookie(false));
     });
 

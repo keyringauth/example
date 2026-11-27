@@ -17,8 +17,12 @@ import { title } from '@/lib/title';
  * Laravel says whether this user may see the page.
  */
 export const Route = createFileRoute('/_app/settings/appearance')({
-    loader: async ({ location }) => {
-        await follow(await laravelGet('/settings/appearance'), location.href);
+    loader: async ({ context, location }) => {
+        await follow(
+            await laravelGet('/settings/appearance'),
+            location.href,
+            context.me.shared.auth.user?.id,
+        );
     },
     head: ({ match }) => ({
         meta: [{ title: title('Appearance settings', match.context) }],

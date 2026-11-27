@@ -13,8 +13,10 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
  *   reads it.
  * - the page a hold kept the user from: Keyring's `continue`, which it
  *   only gives a page it served, so this frontend keeps it itself, in a
- *   cookie for the browser's session, as Laravel keeps the intended URL in
- *   its session. Taken once a second factor gets the user in.
+ *   cookie, as Laravel keeps the intended URL in its session. It's kept for
+ *   an hour, for that user and that hold only, and forgotten when the
+ *   session ends. Taken once a second factor, or a new password, lifts the
+ *   hold.
  * - the "was this you?" alerts of a sign in, from the answer that
  *   completed it (`to.answer.alerts`). Only ever in the browser, since sign
  *   ins are, so kept in memory until a page shows them, or the user signs
@@ -124,9 +126,21 @@ export function intendedCookie(secure: boolean): string {
     return secure ? '__Host-keyring_intended' : 'keyring_intended';
 }
 
-/** Keep the page a hold kept the user from, for the browser's session. */
+/** The holds that keep a user on Settings → Security until they're done. */
+export type Hold = 'enroll-first' | 'change-password';
+
+/**
+ * The page a hold kept a user from: whose it is, and which hold, so only
+ * that user carries on there, and only once that hold is lifted.
+ */
+export type Intended = { path: string; user: number; hold: Hold };
+
+/** How long the intended page is kept: an hour, as a hold rarely lasts. */
+const INTENDED_MAX_AGE = 60 * 60;
+
+/** Keep the page a hold kept the user from. */
 export const setIntended = createIsomorphicFn()
-    .server(async (path: string) => {
+    .server(async (intended: Intended) => {
         const { setCookie, getRequest } =
             await import('@tanstack/react-start/server');
         const { proxyOptions } = await import('@/server/config');
@@ -134,25 +148,48 @@ export const setIntended = createIsomorphicFn()
             (proxyOptions().frontendOrigin ?? new URL(getRequest().url))
                 .protocol === 'https:';
 
-        setCookie(intendedCookie(secure), path, {
+        setCookie(intendedCookie(secure), JSON.stringify(intended), {
             path: '/',
+            maxAge: INTENDED_MAX_AGE,
             sameSite: 'lax',
             secure,
         });
     })
-    .client(async (path: string) => {
+    .client(async (intended: Intended) => {
         const secure = window.location.protocol === 'https:';
 
-        document.cookie = `${intendedCookie(secure)}=${encodeURIComponent(path)}; Path=/; SameSite=Lax${secure ? '; Secure' : ''}`;
+        document.cookie = `${intendedCookie(secure)}=${encodeURIComponent(JSON.stringify(intended))}; Path=/; Max-Age=${INTENDED_MAX_AGE}; SameSite=Lax${secure ? '; Secure' : ''}`;
     });
 
 /**
- * The page a hold kept the user from, once: read from the cookie and the
- * cookie cleared. In the browser only.
+ * Forget the page a hold kept the user from: the session it was kept for
+ * has ended (signed out, here or elsewhere), or the hold is over.
  */
-export function takeIntended(): string | null {
-    const secure = window.location.protocol === 'https:';
-    const name = intendedCookie(secure);
+export const forgetIntended = createIsomorphicFn()
+    .server(async () => {
+        const { getCookie, setCookie, getRequest } =
+            await import('@tanstack/react-start/server');
+        const { proxyOptions } = await import('@/server/config');
+        const secure =
+            (proxyOptions().frontendOrigin ?? new URL(getRequest().url))
+                .protocol === 'https:';
+        const name = intendedCookie(secure);
+
+        if (getCookie(name) !== undefined) {
+            setCookie(name, '', {
+                path: '/',
+                maxAge: 0,
+                sameSite: 'lax',
+                secure,
+            });
+        }
+    })
+    .client(async () => {
+        dropIntended();
+    });
+
+function readIntended(): Intended | null {
+    const name = intendedCookie(window.location.protocol === 'https:');
     const match = document.cookie.match(
         new RegExp(`(?:^|;\\s*)${name}=([^;]*)`),
     );
@@ -161,13 +198,77 @@ export function takeIntended(): string | null {
         return null;
     }
 
-    document.cookie = `${name}=; Path=/; Max-Age=0; SameSite=Lax${secure ? '; Secure' : ''}`;
-
     try {
-        return decodeURIComponent(match[1]);
+        const value: unknown = JSON.parse(decodeURIComponent(match[1]));
+
+        if (
+            typeof value === 'object' &&
+            value !== null &&
+            'path' in value &&
+            typeof value.path === 'string' &&
+            'user' in value &&
+            typeof value.user === 'number' &&
+            'hold' in value &&
+            (value.hold === 'enroll-first' || value.hold === 'change-password')
+        ) {
+            return { path: value.path, user: value.user, hold: value.hold };
+        }
     } catch {
+        // Not one of ours.
+    }
+
+    return null;
+}
+
+function dropIntended(): void {
+    const secure = window.location.protocol === 'https:';
+
+    document.cookie = `${intendedCookie(secure)}=; Path=/; Max-Age=0; SameSite=Lax${secure ? '; Secure' : ''}`;
+}
+
+/**
+ * Who's signed in in this tab, from the root route's /api/me, which the
+ * intended page is checked against. Browser only: on the server one
+ * process serves everyone.
+ */
+let signedInUser: number | null = null;
+
+export function setSignedInUser(user: number | null): void {
+    signedInUser = user;
+}
+
+export function getSignedInUser(): number | null {
+    return signedInUser;
+}
+
+/**
+ * The page `hold` kept the signed-in user from, once: read from the cookie
+ * and the cookie cleared. Null when none was kept, or it was kept for
+ * someone else (then it's cleared too) or for another hold (then it's left
+ * for that one). In the browser only.
+ */
+export function takeIntended(hold: Hold): string | null {
+    const intended = readIntended();
+
+    if (intended === null) {
+        dropIntended();
+
         return null;
     }
+
+    if (intended.user !== signedInUser) {
+        dropIntended();
+
+        return null;
+    }
+
+    if (intended.hold !== hold) {
+        return null;
+    }
+
+    dropIntended();
+
+    return intended.path;
 }
 
 export type SignInAlert = {
@@ -195,7 +296,7 @@ export function clearAlerts(): void {
     rememberAlerts(noAlerts);
 
     if (typeof document !== 'undefined') {
-        takeIntended();
+        dropIntended();
     }
 }
 

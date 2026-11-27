@@ -12,6 +12,7 @@ import {
     type AnyRouter,
 } from '@tanstack/react-router';
 import {
+    useEffect,
     useMemo,
     useRef,
     useSyncExternalStore,
@@ -31,13 +32,19 @@ import {
     type Router,
 } from '@keyringjs/ui-react/adapter';
 import { toUrl } from '@keyringjs/ui-react/lib/url';
+import { localPath } from '@/lib/local-path';
 import {
     carryOver,
     pages,
     targetFor,
     useKeyringNavigate,
 } from '@/keyring/navigate';
-import { clearAlerts, takeNotice } from '@/keyring/notices';
+import {
+    clearAlerts,
+    setSignedInUser,
+    takeIntended,
+    takeNotice,
+} from '@/keyring/notices';
 import { useSignOut } from '@/keyring/sign-out';
 
 /**
@@ -53,10 +60,12 @@ import { useSignOut } from '@/keyring/sign-out';
  *   answer says (a 423 to /confirm and back).
  * - An answer that stays on the page is "flashed" to it, as Keyring's
  *   redirect back flashes its status for the Inertia app: usePage() has its
- *   `status` and `statusMessage` until the next page, and the page's data
- *   loads again.
- * - `router.visit()` of a URL on Laravel, such as a 423's `redirect`, goes
- *   to this frontend's page of the same name instead.
+ *   `status` and `statusMessage` while the user stays on that page, and the
+ *   page's data loads again. Going anywhere else forgets it, as Inertia's
+ *   flash lasts one page, so coming back doesn't show it again.
+ * - `router.visit()` goes by Keyring's page name when it has one, such as
+ *   the 423's `confirm`, to this frontend's page of that name. A URL on
+ *   Laravel goes to this frontend's page of the same path.
  */
 
 type Flash = { href: string; status: string | null; statusMessage: string };
@@ -64,7 +73,8 @@ type Flash = { href: string; status: string | null; statusMessage: string };
 let flash: Flash | null = null;
 const listeners = new Set<() => void>();
 
-function setFlash(href: string, answer: Answer): void {
+/** Flash an answer's message to the page at `href`. Exported for its tests. */
+export function setFlash(href: string, answer: Answer): void {
     // A request that worked has its message in its body.
     const message = answer.data.message ?? answer.message;
 
@@ -86,6 +96,18 @@ function subscribe(listener: () => void): () => void {
     listeners.add(listener);
 
     return () => listeners.delete(listener);
+}
+
+/**
+ * Forget the flash once the app is on any other page: it's for the page
+ * it was flashed to, once. Loading that page's data again, as a flash
+ * does, keeps it. Exported for its tests.
+ */
+export function forgetFlashUnless(href: string): void {
+    if (flash !== null && flash.href !== href) {
+        flash = null;
+        listeners.forEach((listener) => listener());
+    }
 }
 
 /** Whether a click is one the router should take, not a new tab's. */
@@ -265,6 +287,31 @@ function clearFields(form: HTMLFormElement, names: string[]): void {
     }
 }
 
+/**
+ * What a form sends: its fields as they are now, and nothing it sent
+ * before. A field that's there more than once (checkboxes of one name),
+ * or whose name ends in `[]`, is a list, as Laravel reads it from a form.
+ * Exported for its tests.
+ */
+export function formFields(form: HTMLFormElement): Record<string, unknown> {
+    const body: Record<string, unknown> = {};
+
+    for (const [key, value] of new FormData(form)) {
+        const name = key.endsWith('[]') ? key.slice(0, -2) : key;
+        const existing = body[name];
+
+        if (Array.isArray(existing)) {
+            existing.push(value);
+        } else if (existing !== undefined) {
+            body[name] = [existing, value];
+        } else {
+            body[name] = key.endsWith('[]') ? [value] : value;
+        }
+    }
+
+    return body;
+}
+
 function Form({
     action,
     method = 'post',
@@ -291,21 +338,47 @@ function Form({
                 const target = event.currentTarget;
                 const here = router.state.location.href;
 
-                form.setData(Object.fromEntries(new FormData(target)));
-
                 const answer = await form.submit(
                     method.toUpperCase() as 'POST',
                     action,
+                    { transform: () => formFields(target) },
                 );
 
                 if (!answer.ok) {
                     clearFields(target, fields(resetOnError, target));
+
+                    // Neither a field's error nor a page to go to, such as a
+                    // 429, a 419 or no answer at all: a toast, as send()
+                    // does, and `error` for a form that shows it itself.
+                    if (
+                        Object.keys(answer.errors).length === 0 &&
+                        router.state.location.href === here
+                    ) {
+                        toast.error(answer.message ?? 'Something went wrong.');
+                    }
 
                     return;
                 }
 
                 clearFields(target, fields(resetOnSuccess, target));
                 onSuccess?.();
+
+                // A password hold lifted: on to the page it kept the user
+                // from, with the status, as Keyring sends the Inertia app
+                // there with it flashed.
+                const next =
+                    answer.data.status === 'password-updated'
+                        ? localPath(takeIntended('change-password'))
+                        : undefined;
+
+                // Flashed once it's there, so the page it leaves (Security,
+                // which toasts its own statuses) never shows it.
+                if (next !== undefined) {
+                    await router.navigate({ href: next });
+                    setFlash(router.state.location.href, answer);
+
+                    return;
+                }
 
                 // Still here: Keyring's answer was a status, which the page
                 // shows as the Inertia app's shows its flashed status.
@@ -318,6 +391,7 @@ function Form({
         >
             {children({
                 errors: form.errors,
+                error: form.error,
                 processing: form.processing,
                 resetAndClearErrors: (...names) => {
                     if (element.current) {
@@ -371,14 +445,54 @@ export function useFlashed(): Flash | null {
     return flashed?.href === url ? flashed : null;
 }
 
+/** Go to this frontend's page for one of Keyring's, by its name. */
+function goToPage(router: AnyRouter, page: string): void {
+    if (!pages[page]) {
+        fail(`No page here for Keyring's "${page}".`);
+
+        return;
+    }
+
+    void go(router, {
+        page,
+        redirect: null,
+        status: null,
+        httpStatus: null,
+        answer: {},
+    });
+}
+
+/**
+ * A visit that can't go anywhere fails where the user sees it, and in the
+ * console for whoever's working on the app, rather than doing nothing.
+ */
+function fail(reason: string): void {
+    console.error(`router.visit(): ${reason}`);
+    toast.error('Couldn’t open that page.');
+}
+
 /** The adapter's `router`, for one TanStack router. Exported for its tests. */
 export function routerFor(router: AnyRouter): Router {
     return {
         visit: (href) => {
+            // Keyring's name for the page, such as the 423's `confirm`:
+            // this frontend's page of that name, whatever Laravel's URL is.
+            if (typeof href === 'object' && href.page) {
+                goToPage(router, href.page);
+
+                return;
+            }
+
             const url = new URL(toUrl(href), window.location.origin);
 
             if (url.origin !== window.location.origin) {
-                window.location.assign(url.href);
+                // Another site's page, by a link that's only ever http(s):
+                // never javascript:, data: or the like.
+                if (url.protocol === 'http:' || url.protocol === 'https:') {
+                    window.location.assign(url.href);
+                } else {
+                    fail(`${url.protocol} URLs aren't followed.`);
+                }
 
                 return;
             }
@@ -393,13 +507,9 @@ export function routerFor(router: AnyRouter): Router {
                 );
 
                 if (page) {
-                    void go(router, {
-                        page,
-                        redirect: null,
-                        status: null,
-                        httpStatus: null,
-                        answer: {},
-                    });
+                    goToPage(router, page);
+                } else {
+                    fail(`Laravel's ${path} is no page of this app.`);
                 }
 
                 return;
@@ -418,10 +528,19 @@ export function routerFor(router: AnyRouter): Router {
 /** Gives the shared components this app's router. */
 export function RouterAdapter({ children }: { children: ReactNode }) {
     const router = useRouter();
+    const user =
+        useRouteContext({ from: '__root__' }).me.shared.auth.user?.id ?? null;
     const value = useMemo<Adapter>(
         () => ({ Link, Form, usePage, router: routerFor(router) }),
         [router],
     );
+
+    const href = useRouterState({ select: (state) => state.location.href });
+
+    useEffect(() => forgetFlashUnless(href), [href]);
+
+    // Who the intended page a hold kept is checked against.
+    useEffect(() => setSignedInUser(user), [user]);
 
     return <AdapterProvider value={value}>{children}</AdapterProvider>;
 }

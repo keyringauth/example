@@ -93,12 +93,13 @@ jobs:
                   npm run build -w kits/tanstack-start
             # Its tests run packages/ui-vue's too, and its typecheck the
             # shared components it imports; vue-tsc checks the rest.
+            # test:build builds it, then checks what the built server sends.
             - name: Nuxt kit
               run: |
                   npm test -w kits/nuxt
                   npm run types:check -w kits/nuxt
                   npx vue-tsc --noEmit -p packages/ui-vue
-                  npm run build -w kits/nuxt
+                  npm run test:build -w kits/nuxt
             - run: composer ci:check
 
     # The Playwright suite (tests/e2e), screenshots included, against each

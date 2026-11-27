@@ -9,6 +9,7 @@
         "check:fix": "nuxt prepare && vp check --fix",
         "start": "node server.mjs",
         "test": "nuxt prepare && vp test",
+        "test:build": "nuxt build && node --test test/build.test.mjs",
         "types:check": "nuxt typecheck"
     },
     "dependencies": {

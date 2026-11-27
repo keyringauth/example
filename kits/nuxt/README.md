@@ -88,6 +88,7 @@ npm run check                 # lint and format (Vite+), in frontend/
 npm run types:check           # nuxt typecheck
 npm run build
 npm test                      # the proxy, the guards, where answers go, notices, the router adapter
+npm run test:build --prefix frontend  # builds, then checks the built server's headers and settings
 composer ci:check             # all of those, then Pint, PHPStan and the PHP tests
 ```
 
@@ -110,8 +111,8 @@ The checks, from `kits/nuxt`:
 
 ```bash
 npm run types:check
-npm run build
 npm test                      # this kit's tests, and packages/ui-vue's
+npm run test:build            # builds, then checks the built server's headers and settings
 npx vue-tsc --noEmit -p ../../packages/ui-vue
 ```
 
@@ -175,7 +176,7 @@ Behind nginx on the same machine, say, set `FRONTEND_TRUSTED_PROXIES=127.0.0.1`,
 
 ## Security headers
 
-Keyring sends its security headers only with Laravel's answers, so `server/plugins/security-headers.ts` sends the same with every page Nuxt renders, error pages and a middleware's redirects included: `X-Frame-Options: DENY` (no other site can frame the sign in, challenge and confirm pages, or the one-button pages emailed links open), `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and `Cross-Origin-Opener-Policy: same-origin-allow-popups`. A page that sets its own keeps it: the pages emailed links open send `Referrer-Policy: no-referrer`, from their route rules in `nuxt.config.ts`. Nuxt's `X-Powered-By` is left off. A request that fails and asks for JSON (rather than a page) gets Nitro's JSON error, answered by `server/error.ts`, whose `url` is only the path, never a host from the request's forwarded headers.
+Keyring sends its security headers only with Laravel's answers, so `server/plugins/security-headers.ts` sends the same with every page Nuxt renders, error pages and a middleware's redirects included: `X-Frame-Options: DENY` (no other site can frame the sign in, challenge and confirm pages, or the one-button pages emailed links open), `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and `Cross-Origin-Opener-Policy: same-origin-allow-popups`. A page that sets its own keeps it: the pages emailed links open send `Referrer-Policy: no-referrer`, from their route rules in `nuxt.config.ts`. Nuxt's `X-Powered-By` is left off. A request that fails and asks for JSON (rather than a page) gets Nitro's JSON error, answered by `server/error.ts`, whose `url` is only the path, never a host from the request's forwarded headers. `npm run test:build` checks all of these against the built server.
 
 ## Calling Laravel
 

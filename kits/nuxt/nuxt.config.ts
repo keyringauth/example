@@ -2,6 +2,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
+import { emailedLinkRoutes } from './app/lib/emailed-links';
 
 const root = dirname(fileURLToPath(import.meta.url));
 
@@ -26,8 +27,8 @@ function keyringPackage(): string[] {
 }
 
 /**
- * The pages emailed links open: their address holds the link's token or
- * signature (app/keyring/emailed-link.ts). Rendered in the browser only,
+ * The pages emailed links open (app/lib/emailed-links.ts): their address
+ * holds the link's token or signature (app/keyring/emailed-link.ts). Rendered in the browser only,
  * so the request that checks the link comes from the user's own address,
  * and sent with the headers Keyring sends with its own.
  */
@@ -66,12 +67,9 @@ export default defineNuxtConfig({
     },
     // Never cache a page: each is rendered with one visitor's session. No
     // swr or isr rule, here or in a CDN in front.
-    routeRules: {
-        '/reset-password/*': emailedLink,
-        '/email/verify/*/*': emailedLink,
-        '/email-changes/*/*/*': emailedLink,
-        '/devices/*/report': emailedLink,
-    },
+    routeRules: Object.fromEntries(
+        emailedLinkRoutes.map((route) => [route, emailedLink]),
+    ),
     // Composables keep the request they're for across an await, on the
     // server: what one visitor's page reads is never another's.
     experimental: {

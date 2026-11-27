@@ -8,18 +8,22 @@ let options: ProxyOptions | undefined;
  *
  * - LARAVEL_URL: where Laravel is, from this server. Laravel has to trust
  *   this server as a proxy, which it does from loopback in headless mode,
- *   so run both on one host. Required in production. Elsewhere it defaults
- *   to http://127.0.0.1:8000, where `php artisan serve` listens.
+ *   so run both on one host. Required in production. Under `nuxt dev` it
+ *   defaults to http://127.0.0.1:8000, where `php artisan serve` listens.
  * - FRONTEND_URL: this frontend's own address, such as https://example.com
  *   (Laravel's APP_URL on one origin). X-Forwarded-Host and -Proto are
  *   always taken from it, never from the request, so a forged Host can't
- *   reach Laravel. Required in production. Elsewhere, without it, they
- *   come from the request (or a trusted proxy).
+ *   reach Laravel. Required in production. Under `nuxt dev`, without it,
+ *   they come from the request (or a trusted proxy).
  * - FRONTEND_TRUSTED_PROXIES: proxies in front of this server, such as
  *   nginx or Caddy, whose X-Forwarded-For (and, without FRONTEND_URL,
  *   X-Forwarded-Proto and X-Forwarded-Host) are believed. Addresses or CIDR
  *   ranges, separated by commas. Empty by default: no forwarded header the
  *   browser sends counts.
+ *
+ * Production is any build `nuxt build` made, however it's started (`npm
+ * start`, or .output/server/index.mjs itself), never NODE_ENV, which only
+ * `npm start` sets: the defaults are for `nuxt dev` alone.
  */
 export function proxyOptions(
     env: Record<string, string | undefined> = process.env,
@@ -32,7 +36,7 @@ export function proxyOptions(
 export function readOptions(
     env: Record<string, string | undefined>,
 ): ProxyOptions {
-    const production = env.NODE_ENV === 'production';
+    const production = !import.meta.dev;
 
     for (const name of ['LARAVEL_URL', 'FRONTEND_URL']) {
         if (production && !env[name]) {

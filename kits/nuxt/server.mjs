@@ -6,8 +6,9 @@
  * (server/middleware/backend.ts).
  *
  * HOST and PORT say where it listens: localhost:3000 by default, where
- * Nitro's own default is every interface. LARAVEL_URL and FRONTEND_URL are
- * required (see the README). Keep it on the same host as Laravel, which
+ * Nitro's own default is every interface (server/plugins/settings.ts keeps
+ * to localhost too, for a build started without this file). LARAVEL_URL
+ * and FRONTEND_URL are required in any build (see the README). Keep it on the same host as Laravel, which
  * trusts the forwarded headers it sets from loopback only.
  */
 process.env.NODE_ENV ??= 'production';

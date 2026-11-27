@@ -13,6 +13,8 @@ const root = import.meta.dirname;
  * Whether code runs on the server or in the browser, as Nuxt's
  * `import.meta.server` and `import.meta.client` say, decided by each test
  * as it runs (renderAsServer() in test/nuxt.ts), not once for them all.
+ * Likewise `import.meta.dev`, whether it's `nuxt dev` rather than a
+ * production build: `nuxt dev` unless a test says otherwise (buildForDev()).
  */
 const serverOrBrowser = {
     name: 'server-or-browser',
@@ -30,6 +32,10 @@ const serverOrBrowser = {
             .replaceAll(
                 'import.meta.client',
                 '(globalThis.__NUXT_TEST_SERVER__ !== true)',
+            )
+            .replaceAll(
+                'import.meta.dev',
+                '(globalThis.__NUXT_TEST_DEV__ !== false)',
             );
     },
 };

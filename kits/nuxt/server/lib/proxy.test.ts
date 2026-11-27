@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'vite-plus/test';
+import { afterEach, describe, expect, test } from 'vite-plus/test';
+import { buildForDev } from '../../test/nuxt';
 import { readOptions } from './config';
 import {
     clientAddress,
@@ -602,27 +603,35 @@ describe('the proxy', () => {
 });
 
 describe('settings', () => {
-    test('production needs LARAVEL_URL and FRONTEND_URL', () => {
-        expect(() => readOptions({ NODE_ENV: 'production' })).toThrow(
-            /LARAVEL_URL/,
-        );
+    afterEach(() => buildForDev(true));
+
+    test('a production build needs LARAVEL_URL and FRONTEND_URL', () => {
+        buildForDev(false);
+
+        expect(() => readOptions({})).toThrow(/LARAVEL_URL/);
         expect(() =>
-            readOptions({
-                NODE_ENV: 'production',
-                LARAVEL_URL: 'http://127.0.0.1:8000',
-            }),
+            readOptions({ LARAVEL_URL: 'http://127.0.0.1:8000' }),
         ).toThrow(/FRONTEND_URL/);
         expect(
             readOptions({
-                NODE_ENV: 'production',
                 LARAVEL_URL: 'http://127.0.0.1:8000',
                 FRONTEND_URL: 'https://example.com/app',
             }).frontendOrigin?.href,
         ).toBe('https://example.com/');
     });
 
-    test('elsewhere they have defaults', () => {
-        const settings = readOptions({});
+    // `npm start` sets NODE_ENV, and .output/server/index.mjs started
+    // directly doesn't: a build needs them either way.
+    test('whatever NODE_ENV says', () => {
+        buildForDev(false);
+
+        expect(() => readOptions({ NODE_ENV: 'development' })).toThrow(
+            /LARAVEL_URL/,
+        );
+    });
+
+    test('under nuxt dev they have defaults', () => {
+        const settings = readOptions({ NODE_ENV: 'production' });
 
         expect(settings.laravelUrl).toBe('http://127.0.0.1:8000');
         expect(settings.frontendOrigin).toBeUndefined();

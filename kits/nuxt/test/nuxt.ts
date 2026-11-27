@@ -3,7 +3,8 @@
  * tests, which run without Nuxt: state per test, a request to read cookies
  * from, and middleware as plain functions. A test sets whether it runs as
  * the server with renderAsServer() (vite.config.ts turns
- * `import.meta.server` into that).
+ * `import.meta.server` into that), and whether it's `nuxt dev` or a
+ * production build with buildForDev() (`import.meta.dev`).
  */
 import type { H3Event } from 'h3';
 import { defineComponent, h, ref, type Ref } from 'vue';
@@ -17,6 +18,11 @@ export function renderAsServer(server: boolean, request?: H3Event): void {
     (globalThis as { __NUXT_TEST_SERVER__?: boolean }).__NUXT_TEST_SERVER__ =
         server;
     event = request;
+}
+
+/** Whether `import.meta.dev` is true: `nuxt dev` (the default) or a build. */
+export function buildForDev(dev: boolean): void {
+    (globalThis as { __NUXT_TEST_DEV__?: boolean }).__NUXT_TEST_DEV__ = dev;
 }
 
 export function resetState(): void {

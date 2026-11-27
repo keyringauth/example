@@ -1,5 +1,6 @@
 import { appendResponseHeader, setResponseHeader, type H3Event } from 'h3';
 import { proxyOptions } from './config';
+import { CookieJar } from './cookies';
 import { forwardedFor } from './forwarding';
 import { incomingHeaders, incomingUrl, remoteAddress } from './incoming';
 import { laravelUrl } from './proxy';
@@ -22,7 +23,8 @@ const passedOn = ['cookie', 'user-agent', 'accept-language'] as const;
  * GET a path on Laravel while rendering a page for the browser that asked
  * for it: straight to Laravel (not through /backend), with that browser's
  * cookies and the forwarded headers the proxy would set, and every cookie
- * Laravel sets handed back to the browser. Only for reads: sign ins and
+ * Laravel sets handed back to the browser, and sent with the page's next
+ * read (lib/cookies.ts). Only for reads: sign ins and
  * other writes go from the browser, so Keyring's rate limits and risk
  * signals see the user's own address.
  *
@@ -37,6 +39,19 @@ export async function serverGet(
 ): Promise<LaravelAnswer> {
     const options = proxyOptions();
     const incoming = incomingHeaders(event);
+    // What earlier reads for this page were given goes with this one, as
+    // the browser would send it (lib/cookies.ts).
+    const context = event.context as { laravelCookies?: CookieJar };
+    const jar = (context.laravelCookies ??= new CookieJar());
+
+    const cookies = jar.header(incoming.get('cookie'));
+
+    if (cookies === null) {
+        incoming.delete('cookie');
+    } else {
+        incoming.set('cookie', cookies);
+    }
+
     const headers = new Headers({
         accept: 'application/json',
         'x-requested-with': 'XMLHttpRequest',
@@ -66,8 +81,13 @@ export async function serverGet(
 
     // Keyring can move the session to a new record on any request, and sets
     // new cookies when it does. Dropping them would leave the browser with a
-    // used "remember me" cookie, which ends the session next time.
-    for (const cookie of response.headers.getSetCookie()) {
+    // used "remember me" cookie, which ends the session next time. The next
+    // read for this page sends them too.
+    const setCookies = response.headers.getSetCookie();
+
+    jar.take(setCookies);
+
+    for (const cookie of setCookies) {
         appendResponseHeader(event, 'set-cookie', cookie);
     }
 

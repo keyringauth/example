@@ -4,6 +4,15 @@ import { expect, test } from 'vite-plus/test';
 
 const app = import.meta.dirname;
 
+/**
+ * Where the .vue files are: app/, and the shared components', which an
+ * exported kit has in app/ too.
+ */
+const roots = [
+    app,
+    join(app, '../../../packages/ui-vue/src'), // @monorepo-only
+];
+
 function sources(dir: string): string[] {
     return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
         entry.isDirectory()
@@ -29,13 +38,18 @@ const browserOnly =
  * address, so every form posts instead.
  */
 test('every form posts', () => {
-    const forms = sources(app)
-        .filter((file) => !browserOnly.test(file.slice(app.length + 1)))
-        .flatMap((file) =>
-            [...readFileSync(file, 'utf8').matchAll(/<form\b[^>]*>/g)].map(
-                ([tag]) => ({ file: file.slice(app.length + 1), tag }),
+    const forms = roots.flatMap((root) =>
+        sources(root)
+            .map((file) => file.slice(root.length + 1))
+            .filter((file) => !browserOnly.test(file))
+            .flatMap((file) =>
+                [
+                    ...readFileSync(join(root, file), 'utf8').matchAll(
+                        /<form\b[^>]*>/g,
+                    ),
+                ].map(([tag]) => ({ file, tag })),
             ),
-        );
+    );
 
     expect(forms.length).toBeGreaterThan(5);
     expect(forms.filter(({ tag }) => !/method="post"/.test(tag))).toEqual([]);

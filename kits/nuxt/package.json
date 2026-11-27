@@ -5,8 +5,8 @@
     "scripts": {
         "dev": "nuxt dev",
         "build": "nuxt build",
-        "check": "vp check",
-        "check:fix": "vp check --fix",
+        "check": "nuxt prepare && vp check",
+        "check:fix": "nuxt prepare && vp check --fix",
         "start": "node server.mjs",
         "test": "vp test",
         "types:check": "nuxt typecheck"

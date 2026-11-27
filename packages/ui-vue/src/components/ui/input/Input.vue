@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, type HTMLAttributes } from 'vue';
+import { focusUnlessTyping } from '../../../lib/autofocus';
 import { cn } from '../../../lib/utils';
 
 /*
@@ -8,7 +9,10 @@ import { cn } from '../../../lib/utils';
  */
 const props = defineProps<{
     class?: HTMLAttributes['class'];
-    /** Focus it once it's on the page, as React's autoFocus does. */
+    /**
+     * Focus it once it's on the page, as React's autoFocus does, unless
+     * another field is being typed in (lib/autofocus.ts).
+     */
     autofocus?: boolean;
 }>();
 
@@ -17,7 +21,7 @@ const input = ref<HTMLInputElement | null>(null);
 
 onMounted(() => {
     if (props.autofocus) {
-        input.value?.focus();
+        focusUnlessTyping(input.value);
     }
 });
 

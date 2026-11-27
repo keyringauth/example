@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, type HTMLAttributes } from 'vue';
+import { focusUnlessTyping } from '@keyringjs/ui-vue/lib/autofocus';
 import { cn } from '@keyringjs/ui-vue/utils';
 
 /**
@@ -31,10 +32,11 @@ const focused = ref(false);
 const input = ref<HTMLInputElement | null>(null);
 
 // As React's autoFocus does, also when the field appears after the page
-// has loaded (the autofocus attribute alone only works on a page load).
+// has loaded (the autofocus attribute alone only works on a page load),
+// unless another field is being typed in (lib/autofocus.ts).
 onMounted(() => {
     if (props.autofocus) {
-        input.value?.focus();
+        focusUnlessTyping(input.value);
     }
 });
 const firstGroup = computed(() => Math.ceil(props.length / 2));

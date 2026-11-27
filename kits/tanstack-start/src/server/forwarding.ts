@@ -89,6 +89,12 @@ export function forwardedFor(
  * The browser's address. Without a trusted proxy that's the socket's peer.
  * Behind one, it's the rightmost address in X-Forwarded-For that isn't a
  * trusted proxy: anything to the left of it is whatever the browser sent.
+ *
+ * The walk stops at the first entry from the right that isn't an address,
+ * such as `unknown` or an obfuscated name (RFC 7239): the trusted hop that
+ * added it didn't know its client, and everything further left came from
+ * that client, so the answer is the last trusted hop's own address, never
+ * a value the client chose.
  */
 export function clientAddress(
     peer: string,
@@ -99,18 +105,24 @@ export function clientAddress(
         return peer;
     }
 
-    const chain = forwardedForHeader
-        .split(',')
-        .map((address) => normalizeAddress(address.trim()))
-        .filter((address): address is string => address !== null);
+    const chain = forwardedForHeader.split(',').map((entry) => entry.trim());
+    let hop = peer;
 
     for (let index = chain.length - 1; index >= 0; index--) {
-        if (!isTrusted(chain[index], trustedProxies)) {
-            return chain[index];
+        const address = normalizeAddress(chain[index]);
+
+        if (address === null) {
+            return hop;
         }
+
+        if (!isTrusted(address, trustedProxies)) {
+            return address;
+        }
+
+        hop = address;
     }
 
-    return chain[0] ?? peer;
+    return hop;
 }
 
 /**
@@ -261,7 +273,9 @@ function isTrusted(address: string, list: BlockList): boolean {
 
 /**
  * An address as one IP, or null: "::ffff:127.0.0.1" (an IPv4 client on a
- * dual-stack socket) as "127.0.0.1", and IPv6 zone IDs and brackets gone.
+ * dual-stack socket) as "127.0.0.1", IPv6 zone IDs and brackets gone, and
+ * a port dropped, as some proxies send it: "203.0.113.9:51234" and
+ * "[2001:db8::1]:51234".
  */
 export function normalizeAddress(value: string | undefined): string | null {
     if (value === undefined) {
@@ -269,7 +283,8 @@ export function normalizeAddress(value: string | undefined): string | null {
     }
 
     const address = value
-        .replace(/^\[(.*)\]$/, '$1')
+        .replace(/^(\d+\.\d+\.\d+\.\d+):\d+$/, '$1')
+        .replace(/^\[([^\]]*)\](?::\d+)?$/, '$1')
         .replace(/%.*$/, '')
         .replace(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i, '$1');
 

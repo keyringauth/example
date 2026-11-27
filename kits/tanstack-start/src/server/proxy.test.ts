@@ -220,10 +220,42 @@ describe('forwarded headers', () => {
         expect(clientAddress('127.0.0.1', null, trusted)).toBe('127.0.0.1');
     });
 
+    test('an entry with a port is read as its address', () => {
+        const trusted = parseTrustedProxies('10.0.0.0/8');
+
+        expect(
+            clientAddress('10.0.0.1', '1.2.3.4, 203.0.113.9:51234', trusted),
+        ).toBe('203.0.113.9');
+        expect(
+            clientAddress('10.0.0.1', '1.2.3.4, [2001:db8::9]:51234', trusted),
+        ).toBe('2001:db8::9');
+    });
+
+    test("the walk stops at an entry that isn't an address, never reading the client's own to its left", () => {
+        const trusted = parseTrustedProxies('10.0.0.0/8,fd00::/8');
+
+        expect(clientAddress('10.0.0.1', '1.2.3.4, unknown', trusted)).toBe(
+            '10.0.0.1',
+        );
+        expect(
+            clientAddress('10.0.0.1', '1.2.3.4, _hidden, 10.0.0.2', trusted),
+        ).toBe('10.0.0.2');
+        expect(clientAddress('fd00::1', '2001:db8::66, unknown', trusted)).toBe(
+            'fd00::1',
+        );
+        expect(
+            clientAddress('fd00::1', '2001:db8::66, [fd00::2]:443', trusted),
+        ).toBe('2001:db8::66');
+    });
+
     test('addresses are normalized', () => {
         expect(normalizeAddress('::ffff:127.0.0.1')).toBe('127.0.0.1');
         expect(normalizeAddress('[::1]')).toBe('::1');
         expect(normalizeAddress('fe80::1%eth0')).toBe('fe80::1');
+        expect(normalizeAddress('203.0.113.9:51234')).toBe('203.0.113.9');
+        expect(normalizeAddress('[2001:db8::1]:51234')).toBe('2001:db8::1');
+        expect(normalizeAddress('2001:db8::1')).toBe('2001:db8::1');
+        expect(normalizeAddress('unknown')).toBeNull();
         expect(normalizeAddress('example.com')).toBeNull();
         expect(normalizeAddress(undefined)).toBeNull();
     });

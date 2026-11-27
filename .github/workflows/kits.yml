@@ -91,14 +91,23 @@ jobs:
                   npm test -w kits/tanstack-start
                   npm run types:check -w kits/tanstack-start
                   npm run build -w kits/tanstack-start
+            # Its tests run packages/ui-vue's too, and its typecheck the
+            # shared components it imports; vue-tsc checks the rest.
+            - name: Nuxt kit
+              run: |
+                  npm test -w kits/nuxt
+                  npm run types:check -w kits/nuxt
+                  npx vue-tsc --noEmit -p packages/ui-vue
+                  npm run build -w kits/nuxt
             - run: composer ci:check
 
     # The Playwright suite (tests/e2e), screenshots included, against each
-    # kit: the Inertia app Laravel serves, and the TanStack kit with Laravel
-    # headless behind its proxy. Both compare against the same screenshots,
-    # made in this same image (the README's "Screenshots"), so the browser,
-    # its fonts and its libraries render them pixel for pixel. Its version is
-    # the @playwright/test in package-lock.json.
+    # kit: the Inertia app Laravel serves, and the TanStack and Nuxt kits
+    # with Laravel headless behind their proxies. All of them compare
+    # against the same screenshots, made in this same image (the README's
+    # "Screenshots"), so the browser, its fonts and its libraries render them
+    # pixel for pixel. Its version is the @playwright/test in
+    # package-lock.json.
     browser:
         name: Browser tests (${{ matrix.kit }})
         runs-on: ubuntu-latest
@@ -107,7 +116,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                kit: [inertia-react, tanstack-start]
+                kit: [inertia-react, tanstack-start, nuxt]
         env:
             E2E_KIT: ${{ matrix.kit }}
         steps:

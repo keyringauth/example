@@ -37,9 +37,11 @@ npm install && npm ci --prefix frontend && npm run build
 composer dev
 ```
 
+The kit uses npm: `frontend/` is an npm package of its own, with its own `package-lock.json`, and the root's scripts run its with `npm --prefix frontend`. `laravel new --pnpm`, `--bun` or `--yarn` aren't supported, so leave them off. If installing the frontend fails, so does `laravel new`.
+
 Either way you get a `.env` with an app key and a migrated SQLite database. `php artisan db:seed` adds a test user, `test@example.com` with the password `password`, who is asked to add a second factor at their first sign in.
 
-Open the app at `http://localhost:3000`, the frontend's address. `composer dev` runs Laravel's server on `127.0.0.1:8000`, its queue worker and its log, and the frontend's dev server on `localhost:3000`, which passes everything under `/backend` on to Laravel. Both run on this machine, and Laravel believes the frontend's forwarded headers from loopback only. To use other ports, set `SERVER_PORT` (Laravel's), `FRONTEND_PORT` and `LARAVEL_URL` (`http://127.0.0.1:<SERVER_PORT>`) when you run it, and `APP_URL` in `.env` to the frontend's address.
+Open the app at `http://localhost:3000`, the frontend's address. `composer dev` runs Laravel's server on `127.0.0.1:8000`, its queue worker and its log, and the frontend's dev server on `localhost:3000`, which passes everything under `/backend` on to Laravel. Both run on this machine, and Laravel believes the frontend's forwarded headers from loopback only. To use other ports, set `SERVER_PORT` (Laravel's), `FRONTEND_PORT` and `LARAVEL_URL` (`http://127.0.0.1:<SERVER_PORT>`) when you run it, and `APP_URL` in `.env` to the frontend's address. Each server keeps to its port: when something else is already on `8000` (or `SERVER_PORT`), Laravel's stops with "Failed to listen", rather than moving to `8001` while the frontend still passes `/backend` on to `8000`, where another app would answer. Free the port, or pick others.
 
 `APP_URL` in `.env` is the frontend's address, `http://localhost:3000`, since Keyring builds the passkey origin and every emailed link from it, and `APP_FRONTEND=headless` turns Laravel's pages off. Open the app as `localhost`, not `127.0.0.1`: passkeys need a secure context, and the relying party is `APP_URL`'s host. To serve it anywhere else, set `APP_URL` (and the frontend's `FRONTEND_URL`) to that address.
 

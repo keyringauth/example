@@ -145,7 +145,7 @@
             "laravel": {
                 "installer": {
                     "post-create-project": [
-                        "@php -r \"getenv('LARAVEL_INSTALLER_NO_NODE') || passthru('npm ci --prefix frontend');\" --"
+                        "@php -r \"getenv('LARAVEL_INSTALLER_NO_NODE') || exit(pclose(popen('npm ci --prefix frontend', 'w')));\" --"
                     ]
                 }
             }

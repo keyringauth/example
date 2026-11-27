@@ -54,7 +54,7 @@ The JavaScript side is one npm workspace (`packages/*` and `kits/*`), with one `
 @source '../views';
 ```
 
-It brings Tailwind and `tw-animate-css` with it. Dark mode follows a `dark` class on `<html>`, and the font stack starts with Inter, which this app loads through `laravel-vite-plugin`'s Bunny fonts. A kit without that imports `@keyringjs/theme/fonts.css` first.
+It brings Tailwind and `tw-animate-css` with it. Dark mode follows a `dark` class on `<html>`, and the font stack starts with Inter, whose files come with the theme (`fonts/`, under the SIL Open Font License): every kit imports `@keyringjs/theme/fonts.css` first, so none of them asks another site for a font.
 
 `@keyringjs/ui-react` is what both React kits share, written once so they look and work the same. Its files are imported one at a time, like shadcn's:
 

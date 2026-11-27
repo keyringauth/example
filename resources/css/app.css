@@ -1,7 +1,8 @@
 /*
- * Tailwind, the design tokens and the base styles come from the theme. Only
- * what is particular to this app goes here.
+ * Inter, then Tailwind, the design tokens and the base styles, from the
+ * theme. Only what is particular to this app goes here.
  */
+@import '@keyringjs/theme/fonts.css';
 @import '@keyringjs/theme';
 
 @source '../views';

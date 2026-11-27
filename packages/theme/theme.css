@@ -11,8 +11,8 @@
  *     @import '@keyringjs/theme';
  *     @source '../views';
  *
- * The Inertia kit loads Inter with laravel-vite-plugin's Bunny fonts. A kit
- * without that can import '@keyringjs/theme/fonts.css' before this file.
+ * Inter comes with the theme too, in fonts.css, which every kit imports
+ * before this file, so none of them asks another site for it.
  * @monorepo-only:end
  */
 @import 'tailwindcss';

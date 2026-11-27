@@ -58,6 +58,19 @@
             }
         },
         {
+            "package": "@keyringjs/theme",
+            "from": "packages/theme/fonts.css",
+            "to": "resources/css/fonts.css",
+            "imports": {
+                "@keyringjs/theme/fonts.css": "./fonts.css"
+            }
+        },
+        {
+            "package": "@keyringjs/theme",
+            "from": "packages/theme/fonts/",
+            "to": "resources/css/fonts/"
+        },
+        {
             "package": "@keyringjs/ui-react",
             "from": "packages/ui-react/src/",
             "to": "resources/js/",

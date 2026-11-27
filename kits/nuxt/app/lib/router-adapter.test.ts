@@ -154,6 +154,15 @@ describe("the shared components' router", () => {
         expect(router.push).toHaveBeenCalledWith('/login');
     });
 
+    test('visiting the page that is open loads it again', async () => {
+        router.currentRoute.value = location('/settings/profile?tab=1');
+
+        routerFor(vueRouter).visit('/settings/profile?tab=1');
+        await vi.waitFor(() => expect(reloaded()).toBe(true));
+
+        expect(router.push).not.toHaveBeenCalled();
+    });
+
     test("goes by Keyring's page, not Laravel's URL, and comes back", async () => {
         router.currentRoute.value = location('/settings/security');
 
@@ -562,6 +571,20 @@ describe("the adapter's Link", () => {
         );
 
         expect(router.push).toHaveBeenCalledWith('/settings/appearance');
+    });
+
+    test('to the page that is open loads it again', async () => {
+        router.currentRoute.value = location('/settings/appearance');
+        render(appearance);
+
+        wrapper!
+            .find('a')
+            .element.dispatchEvent(
+                new MouseEvent('click', { bubbles: true, cancelable: true }),
+            );
+        await vi.waitFor(() => expect(reloaded()).toBe(true));
+
+        expect(router.push).not.toHaveBeenCalled();
     });
 
     test('leaves a click for a new tab to the browser', () => {

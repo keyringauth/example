@@ -112,6 +112,28 @@ export async function reloadPage(router: VueRouter): Promise<void> {
     await router.replace({ path, query, hash, force: true });
 }
 
+/**
+ * Go to a path on this site with the router, or, when it's the page that's
+ * open already, load that page again, as a link to the page you're on does
+ * in a browser, and in the Inertia and TanStack kits: Vue Router does
+ * nothing at all for a push to where it already is.
+ */
+async function goTo(router: VueRouter, href: string): Promise<void> {
+    const base = 'http://frontend.invalid';
+    const to = new URL(href, base);
+    const here = new URL(router.currentRoute.value.fullPath, base);
+
+    if (
+        to.pathname === here.pathname &&
+        to.search === here.search &&
+        to.hash === here.hash
+    ) {
+        await reloadPage(router);
+    } else {
+        await router.push(href);
+    }
+}
+
 /** Whether a click is one the router should take, not a new tab's. */
 function isPlainClick(event: MouseEvent): boolean {
     return (
@@ -134,7 +156,7 @@ function useVisit() {
         if (method === 'post' && url === '/logout') {
             await signOut({ toast: true });
         } else if (method === 'get') {
-            await router.push(url);
+            await goTo(router, url);
         } else {
             await send(router, method, url);
         }
@@ -548,7 +570,7 @@ export function routerFor(router: VueRouter): Router {
                 return;
             }
 
-            void router.push(url.pathname + url.search + url.hash);
+            void goTo(router, url.pathname + url.search + url.hash);
         },
         reload: () => void reloadPage(router),
         delete: (href) => void send(router, 'delete', toUrl(href)),

@@ -114,12 +114,12 @@ function assertPageHeaders(response, { referrer = 'same-origin' } = {}) {
     assert.equal(headers.get('x-powered-by'), null);
 }
 
-describe('the built server', () => {
-    test('listens on loopback without HOST, and without npm start', () => {
+void describe('the built server', () => {
+    void test('listens on loopback without HOST, and without npm start', () => {
         assert.match(origin, /^http:\/\/(127\.0\.0\.1|\[::1\]):\d+$/);
     });
 
-    test('stops at once without LARAVEL_URL and FRONTEND_URL, whatever NODE_ENV says', async () => {
+    void test('stops at once without LARAVEL_URL and FRONTEND_URL, whatever NODE_ENV says', async () => {
         const { server, output } = start({ NODE_ENV: 'development' });
         const [code] = await once(server, 'exit');
 
@@ -127,7 +127,7 @@ describe('the built server', () => {
         assert.match(output(), /Set LARAVEL_URL/);
     });
 
-    test('sends a page with the security headers, never cached', async () => {
+    void test('sends a page with the security headers, never cached', async () => {
         const { response, body } = await get('/login');
 
         assert.equal(response.status, 200);
@@ -139,7 +139,7 @@ describe('the built server', () => {
         );
     });
 
-    test("sends a middleware's redirect with them too", async () => {
+    void test("sends a middleware's redirect with them too", async () => {
         const { response } = await get('/dashboard');
 
         assert.equal(response.status, 302);
@@ -154,7 +154,7 @@ describe('the built server', () => {
         );
     });
 
-    test('sends the error page with them, never cached', async () => {
+    void test('sends the error page with them, never cached', async () => {
         const { response, body } = await get('/forgot-password');
 
         assert.equal(response.status, 500);
@@ -166,7 +166,7 @@ describe('the built server', () => {
         );
     });
 
-    test('answers JSON errors without the host a forwarded header names', async () => {
+    void test('answers JSON errors without the host a forwarded header names', async () => {
         const { response, body } = await get('/nowhere?x=1', {
             accept: 'application/json',
             'x-forwarded-host': 'evil.example',
@@ -183,7 +183,7 @@ describe('the built server', () => {
         assert.equal(response.headers.get('x-powered-by'), null);
     });
 
-    test('renders the pages emailed links open in the browser only, with no referrer', async () => {
+    void test('renders the pages emailed links open in the browser only, with no referrer', async () => {
         for (const route of emailedLinkRoutes) {
             const path = route.replaceAll('*', 'x');
             const { response, body } = await get(path);

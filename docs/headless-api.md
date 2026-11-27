@@ -3,7 +3,7 @@
 The same Laravel app serves two kinds of starter kit:
 
 - `inertia-react`: the React app in `resources/js`, which Laravel serves. This is the default.
-- Headless kits, such as a TanStack Start or Nuxt app: a frontend Laravel doesn't serve, calling Laravel with `fetch` and the browser's session cookie.
+- Headless kits, the TanStack Start kit and the Nuxt kit: a frontend Laravel doesn't serve, calling Laravel with `fetch` and the browser's session cookie.
 
 This page is what the headless kits are built from: how to switch the backend over, how to call it, and every endpoint with its JSON. Keyring's own guide to this setup is [Headless Frontends](https://github.com/keyringphp/keyring/blob/main/docs/headless.md). Read its [One Origin](https://github.com/keyringphp/keyring/blob/main/docs/headless.md#one-origin), [Pages as JSON](https://github.com/keyringphp/keyring/blob/main/docs/headless.md#pages-as-json) and [Where Each Answer Goes](https://github.com/keyringphp/keyring/blob/main/docs/headless.md#where-each-answer-goes) sections alongside this one.
 
@@ -48,7 +48,7 @@ The headless kits use Keyring's "one origin" layout. The frontend's server is th
 | `https://example.com/backend/api/me`                | Laravel, `/api/me`                        |
 | `https://example.com/.well-known/passkey-endpoints` | Laravel, `/.well-known/passkey-endpoints` |
 
-The proxy strips `/backend` and sets `X-Forwarded-For` (the address it saw, never one the browser sent), `X-Forwarded-Host` (the browser's `Host`, port included, such as `localhost:3000`), `X-Forwarded-Proto` and `X-Forwarded-Prefix: /backend`. Laravel believes those four from the proxy and nothing else: `X-Forwarded-Port` is ignored, so a frontend on a port other than 80 or 443 needs the port in `X-Forwarded-Host`, or the URLs in Keyring's answers leave it out. Keyring's guide has a Nitro example. Never pass the frontend's own paths, such as `/login` or `/reset-password/{token}`, on to Laravel: in headless mode Laravel answers a page visit with a `404`.
+The proxy strips `/backend` and sets `X-Forwarded-For` (the address it saw, never one the browser sent), `X-Forwarded-Host` (the browser's `Host`, port included, such as `localhost:3000`), `X-Forwarded-Proto` and `X-Forwarded-Prefix: /backend`. Laravel believes those four from the proxy and nothing else: `X-Forwarded-Port` is ignored, so a frontend on a port other than 80 or 443 needs the port in `X-Forwarded-Host`, or the URLs in Keyring's answers leave it out. Keyring's guide has a Nitro example. h3's `proxyRequest()` passes on every header the browser sent, its own `X-Forwarded-For` included, so drop those before setting the four, as the kits' proxies do. Never pass the frontend's own paths, such as `/login` or `/reset-password/{token}`, on to Laravel: in headless mode Laravel answers a page visit with a `404`.
 
 One path outside `/backend` goes to Laravel too: `/.well-known/passkey-endpoints`, where password managers look up the page for adding and managing passkeys. Pass it on as it is, without stripping or adding anything. Laravel answers it with the frontend's security page, `{FRONTEND_URL}/settings/security`. It's a well-known URL, so it stays at the origin's root even when the frontend is [under a path](#a-frontend-under-a-path).
 

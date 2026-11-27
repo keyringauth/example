@@ -217,6 +217,15 @@ What the Inertia app reads from the session after a redirect, this app carries t
 
 Tab titles end with the app's name, `APP_NAME` from `/api/me`.
 
+## In production
+
+Build once with `npm run build`, then run Laravel behind your PHP server, its queue worker, and this app with `npm start` (from `frontend/`), on the same host, with these set:
+
+- In Laravel's `.env`: `APP_ENV=production` and `APP_DEBUG=false`. In headless mode every answer, an error's included, goes straight to the browser through `/backend`: with `APP_DEBUG=true`, an exception's message, file and stack trace are in its JSON for anyone to read.
+- `APP_URL` and `FRONTEND_URL`, in Laravel's `.env` and this app's environment, as the site's `https://` address, such as `https://example.com`. Passkeys need a secure origin, and Keyring builds every emailed link from `APP_URL`. Set `SESSION_SECURE_COOKIE=true` too, so the session cookie is only sent over HTTPS. This app's own cookies (`__Host-keyring_notice`, `__Host-keyring_intended`) are Secure whenever `FRONTEND_URL` is `https://`.
+- `LARAVEL_URL`, where this app reaches Laravel, on loopback, such as `http://127.0.0.1:8000`.
+- Trusted proxies on both sides. Laravel believes the forwarded headers from loopback only (`TRUSTED_PROXIES` is `127.0.0.1,::1` in headless mode), which is this app's server: leave it, or set it to the addresses this server connects from, never `*`. In front of this app, set `FRONTEND_TRUSTED_PROXIES` to your load balancer or reverse proxy's addresses (see [One origin](#one-origin)), so the browser's own address reaches Laravel's rate limits and security log, and leave it empty when browsers connect to `npm start` directly.
+
 <!-- @monorepo-only:start -->
 
 ## The export

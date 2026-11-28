@@ -97,8 +97,9 @@ function pathOf(req: IncomingMessage): string {
         }
     }
 
-    // "//elsewhere" would otherwise be read as a host.
-    return target.replace(/^\/{2,}/, '/');
+    // "//elsewhere" would otherwise be read as a host, and so would
+    // "/\elsewhere": a URL parser reads a backslash as a slash.
+    return target.replace(/^[/\\]{2,}/, '/');
 }
 
 /**

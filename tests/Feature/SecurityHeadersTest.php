@@ -20,13 +20,16 @@ class SecurityHeadersTest extends TestCase
             ->assertHeader('X-Frame-Options', 'DENY')
             ->assertHeader('X-Content-Type-Options', 'nosniff')
             ->assertHeader('Referrer-Policy', 'same-origin')
-            ->assertHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+            ->assertHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups')
+            // Never cached, which also keeps them out of the back/forward cache.
+            ->assertHeader('Cache-Control', 'no-store, private');
     }
 
     public function test_keyrings_pages_still_get_them()
     {
         $this->get(route('login'))
             ->assertOk()
-            ->assertHeader('X-Frame-Options', 'DENY');
+            ->assertHeader('X-Frame-Options', 'DENY')
+            ->assertHeader('Cache-Control', 'no-store, private');
     }
 }

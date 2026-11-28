@@ -18,6 +18,7 @@ use Keyring\Notifications\AuthenticatorAdded;
 use Keyring\Notifications\CloneSuspected;
 use Keyring\Notifications\NewDevice;
 use Keyring\Notifications\PasswordChanged;
+use Keyring\Notifications\RecoveryCodesGenerated;
 use Keyring\Notifications\RecoveryCodeUsed;
 use Keyring\Notifications\SecondFactorFailed;
 use Keyring\Notifications\SecurityNotice;
@@ -123,6 +124,25 @@ class KeyringEmailsTest extends TestCase
 
         $this->assertStringContainsString('href="https://example.com/devices/1/report?signature=abc"', $mail['html']);
         $this->assertStringContainsString("This wasn't me", $mail['text']);
+    }
+
+    /**
+     * The emails about a new sign-in method and new recovery codes link to
+     * the page for sign-in methods (keyring.authenticators_url), so the
+     * owner can remove one they didn't add.
+     */
+    public function test_a_new_sign_in_method_email_links_to_the_sign_in_methods()
+    {
+        $mail = $this->render((new AuthenticatorAdded(when: 'now', name: 'YubiKey', url: 'https://example.com/settings/security'))->toMail(new User));
+
+        $this->assertStringContainsString('href="https://example.com/settings/security"', $mail['html']);
+        $this->assertStringContainsString("Review your sign-in methods:\nhttps://example.com/settings/security", $mail['text']);
+        $this->assertStringContainsString('sign out of your account everywhere', $mail['text']);
+
+        $mail = $this->render((new RecoveryCodesGenerated(when: 'now', url: 'https://example.com/settings/security'))->toMail(new User));
+
+        $this->assertStringContainsString('href="https://example.com/settings/security"', $mail['html']);
+        $this->assertStringContainsString('Sign out of your account everywhere', $mail['text']);
     }
 
     public function test_the_change_notice_only_asks_this_address_to_confirm_when_it_has_to()

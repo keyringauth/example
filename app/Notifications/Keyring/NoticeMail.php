@@ -133,12 +133,12 @@ final class NoticeMail
                 'tone' => 'success',
                 'icon' => 'key-round',
                 'nameLabel' => __('Sign-in method'),
-                'advice' => __('If you didn\'t add it, remove it from your sign-in methods and change your password straight away.'),
+                'advice' => __('If you didn\'t add it, someone else may be signed in to your account. Remove it from your sign-in methods, sign out of your account everywhere, and change your password straight away.'),
             ],
             $notice instanceof RecoveryCodesGenerated => [
                 'tone' => 'success',
                 'icon' => 'life-buoy',
-                'advice' => __('If you didn\'t make them, someone may be signed in to your account. Change your password and check your sign-in methods straight away.'),
+                'advice' => __('If you didn\'t make them, someone else may be signed in to your account. Sign out of your account everywhere, change your password, and remove any sign-in method you don\'t recognise straight away.'),
             ],
             $notice instanceof EmailChanged => [
                 'tone' => 'success',

@@ -8,11 +8,13 @@ use Illuminate\Http\Request;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Activity\SecurityLog;
 use Keyring\Enums\Assurance;
 use Keyring\Facades\Keyring;
 use Keyring\Models\Authenticator;
+use Keyring\Notifications\RecoveryCodesGenerated;
 use Keyring\Sessions\RegisteredSession;
 use Keyring\Sessions\Sessions;
 use Tests\TestCase;
@@ -186,6 +188,26 @@ class SecurityTest extends TestCase
         $this->actingAs($user)->verifiedWith($key)
             ->get(route('security.edit'))
             ->assertOk();
+    }
+
+    /**
+     * The emails about a new sign-in method and new recovery codes link to
+     * the security page, where the owner can remove one they didn't add.
+     */
+    public function test_security_emails_link_to_the_security_page()
+    {
+        Notification::fake();
+        $user = User::factory()->create();
+        $totp = Authenticator::factory()->totp()->established()->for($user, 'authenticatable')->create();
+
+        $this->actingAs($user)->verifiedWith($totp);
+        $this->postJson(route('keyring.authenticators.store', 'recovery'))->assertOk();
+        $this->postJson(route('keyring.authenticators.confirm', 'recovery'))->assertOk();
+
+        $this->assertSame(
+            config('app.url').'/settings/security',
+            Notification::sent($user, RecoveryCodesGenerated::class)->sole()->url,
+        );
     }
 
     public function test_the_page_says_when_a_second_factor_is_still_needed()

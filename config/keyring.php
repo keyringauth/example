@@ -116,6 +116,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Sign-In Methods Page
+    |--------------------------------------------------------------------------
+    |
+    | Your page where users see and remove their sign-in methods. The emails
+    | about a new sign-in method and new recovery codes link to it, so the
+    | owner can remove one they didn't add. Here that's the security page.
+    | The path is put after APP_URL, or FRONTEND_URL in headless mode
+    | (KeyringServiceProvider's linkRootUsing()).
+    |
+    */
+
+    'authenticators_url' => '/settings/security',
+
+    /*
+    |--------------------------------------------------------------------------
     | Support Contact
     |--------------------------------------------------------------------------
     |

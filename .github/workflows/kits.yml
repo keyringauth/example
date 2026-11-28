@@ -13,6 +13,11 @@ on:
 permissions:
     contents: read
 
+env:
+    # The current LTS, pinned so every job builds and tests with the same
+    # Node: bump it on purpose, not whenever lts/* moves.
+    NODE_VERSION: '26.13.1'
+
 concurrency:
     group: kits-${{ github.ref }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -76,7 +81,7 @@ jobs:
 
             - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
               with:
-                  node-version: lts/*
+                  node-version: ${{ env.NODE_VERSION }}
                   cache: npm
 
             - run: composer install --no-interaction --no-progress
@@ -109,12 +114,14 @@ jobs:
     # against the same screenshots, made in this same image (the README's
     # "Screenshots"), so the browser, its fonts and its libraries render them
     # pixel for pixel. Its version is the @playwright/test in
-    # package-lock.json.
+    # package-lock.json, and it's pinned by digest, so a re-pushed tag can't
+    # change what runs: `docker buildx imagetools inspect` gives the digest
+    # of a new version's tag.
     browser:
         name: Browser tests (${{ matrix.kit }})
         runs-on: ubuntu-latest
         container:
-            image: mcr.microsoft.com/playwright:v1.65.0-noble
+            image: mcr.microsoft.com/playwright:v1.65.0-noble@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe
         strategy:
             fail-fast: false
             matrix:
@@ -131,7 +138,7 @@ jobs:
 
             - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
               with:
-                  node-version: lts/*
+                  node-version: ${{ env.NODE_VERSION }}
                   cache: npm
 
             - run: composer install --no-interaction --no-progress
@@ -167,7 +174,7 @@ jobs:
 
             - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
               with:
-                  node-version: lts/*
+                  node-version: ${{ env.NODE_VERSION }}
                   cache: npm
 
             # The export formats the files it rewrites with the monorepo's tools.
@@ -279,14 +286,40 @@ jobs:
                   echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$hosts"
                   export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=$hosts -o StrictHostKeyChecking=yes"
 
+                  # A release is vMAJOR.MINOR.PATCH (prereleases never get
+                  # here), which also keeps the tag from reading as an option.
+                  semver='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+
+                  if ! [[ "$TAG" =~ $semver ]]; then
+                      echo "::error::$TAG isn't a release tag like v1.2.3."
+                      exit 1
+                  fi
+
                   # Keep the repository's history: each release is one commit
                   # on top of the last, and an empty repository gets its first.
                   target="$RUNNER_TEMP/target"
                   git clone --depth 1 "git@github.com:$REPOSITORY.git" "$target"
                   cd "$target"
+
+                  # Never an older release over a newer one: the tag has to be
+                  # the newest of the repository's release tags, or one of them
+                  # already (a re-run, checked below).
+                  latest=$(git ls-remote --tags --refs origin 'refs/tags/v*' \
+                      | sed 's#^.*refs/tags/##' \
+                      | { grep -E "$semver" || true; } \
+                      | sort -V | tail -n 1)
+
+                  if [ -n "$latest" ] && [ "$latest" != "$TAG" ] &&
+                      [ "$(printf '%s\n%s\n' "$latest" "$TAG" | sort -V | tail -n 1)" != "$TAG" ]; then
+                      echo "::error::$REPOSITORY already has $latest, which is newer than $TAG."
+                      exit 1
+                  fi
+
                   git checkout -B main
                   find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-                  tar -xzf "$RUNNER_TEMP/export.tgz" -C .
+                  # The export never has a .git, and one in the archive
+                  # mustn't replace this clone's.
+                  tar -xzf "$RUNNER_TEMP/export.tgz" -C . --exclude=./.git --exclude=.git
                   git add -A
 
                   # A re-run: the tag is there already. Fine if it holds these
@@ -312,5 +345,5 @@ jobs:
                       git commit -q -m "chore(release): $TAG from $SOURCE"
                   fi
 
-                  git tag -a "$TAG" -m "$TAG from $SOURCE"
+                  git tag -a -m "$TAG from $SOURCE" -- "$TAG"
                   git push --atomic origin main "refs/tags/$TAG"

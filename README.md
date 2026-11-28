@@ -176,11 +176,13 @@ The nuxt export is the tanstack-start one with the Nuxt app in `frontend/` inste
 When a release is published (not a prerelease), each kit's tested export is pushed to its repository as one commit on `main`, tagged with the release's tag. The release job runs in the `release` environment. One-time setup:
 
 1. In this repository's settings, create the `release` environment and limit its deployment to tags (a tag rule such as `v*`), so its secrets are only handed to release runs.
-2. Per kit, create the public repository named in its `kit.json`, say `keyringphp/starter-inertia-react`, and add a deploy key with write access.
-3. Put that key's private half in a `release` environment secret named after the kit: `STARTER_INERTIA_REACT_DEPLOY_KEY` for `inertia-react`.
-4. Add the repository to Packagist, so `laravel new --using` and `composer create-project` can find it.
+2. Give the `release` environment required reviewers, so no release run gets the deploy keys until a maintainer approves it, whoever pushed the tag.
+3. Add a tag ruleset (Settings → Rules → Rulesets, targeting `v*`) that restricts creating, updating and deleting those tags to the maintainers who release, since the environment's tag rule trusts any `v*` tag.
+4. Per kit, create the public repository named in its `kit.json`, say `keyringphp/starter-inertia-react`, and add a deploy key with write access.
+5. Put that key's private half in a `release` environment secret named after the kit: `STARTER_INERTIA_REACT_DEPLOY_KEY` for `inertia-react`.
+6. Add the repository to Packagist, so `laravel new --using` and `composer create-project` can find it.
 
-Until a kit's repository exists, its release is skipped with a notice. Once it exists, a missing secret or a failed check fails the release. Re-running a release is safe: if the tag is already there with the same files, the job succeeds without pushing.
+Until a kit's repository exists, its release is skipped with a notice. Once it exists, a missing secret or a failed check fails the release. Re-running a release is safe: if the tag is already there with the same files, the job succeeds without pushing. A release whose tag isn't `vMAJOR.MINOR.PATCH`, or is older than the newest such tag the kit's repository has, fails rather than push an older export over a newer one.
 
 ## About the app
 

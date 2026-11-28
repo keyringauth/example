@@ -63,6 +63,19 @@ class ForwardedPrefixTest extends TestCase
             'only a parent segment' => ['/..'],
             'a trailing parent segment' => ['/backend/..'],
             'an empty prefix' => [''],
+            'only a slash' => ['/'],
+            'a bad first value in a list' => ['/a/..,x'],
+            'a list of good values' => ['/backend,/backend'],
+            'a current segment' => ['/./backend'],
+            'a trailing current segment' => ['/backend/.'],
+            'a query' => ['/backend?x=1'],
+            'a fragment' => ['/backend#x'],
+            'an escape' => ['/back%2Fend'],
+            'an escaped parent segment' => ['/backend/%2e%2e'],
+            'a space' => ['/back end'],
+            'a colon' => ['/backend:8000'],
+            'a letter outside ascii' => ['/bäckend'],
+            'a trailing newline' => ["/backend\n"],
         ];
     }
 
@@ -73,6 +86,16 @@ class ForwardedPrefixTest extends TestCase
 
         $this->assertSame('https://app.example.test', request()->root());
         $this->assertSame('https://app.example.test/confirm', url('/confirm'));
+    }
+
+    public function test_two_good_prefixes_in_separate_headers_are_dropped()
+    {
+        $request = Request::create('/api/me');
+        $request->headers->set('X-Forwarded-Prefix', ['/backend', '/backend']);
+
+        (new IgnoreInvalidForwardedPrefix)->handle($request, fn () => response('ok'));
+
+        $this->assertFalse($request->headers->has('X-Forwarded-Prefix'));
     }
 
     public function test_one_bad_prefix_among_several_headers_drops_them_all()

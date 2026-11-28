@@ -9,13 +9,17 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Drops an X-Forwarded-Prefix that isn't a plain path, run right after
+ * Drops an X-Forwarded-Prefix that isn't one plain path, run right after
  * TrustProxies (bootstrap/app.php). Symfony puts a trusted proxy's prefix
  * in front of every URL url() builds as it is, so `.evil.example` would
  * make them https://app.example.evil.example/..., and `//evil.example` or
  * `/\evil.example` a link a browser follows to another host. Laravel only
  * trusts the prefix in headless mode (AppServiceProvider), from the
- * frontend's server, which sends `/backend`.
+ * frontend's server, which sends `/backend` once.
+ *
+ * Symfony reads only the first of several values (`/a/..,/b` is `/a/..`),
+ * so more than one, as a list or as several headers, is dropped, rather
+ * than checked as a whole.
  */
 class IgnoreInvalidForwardedPrefix
 {
@@ -26,7 +30,7 @@ class IgnoreInvalidForwardedPrefix
     {
         $prefixes = $request->headers->all('x-forwarded-prefix');
 
-        if ($prefixes !== [] && ! collect($prefixes)->every(fn (?string $prefix) => self::isValid((string) $prefix))) {
+        if ($prefixes !== [] && (count($prefixes) > 1 || ! self::isValid((string) $prefixes[0]))) {
             $request->headers->remove('X-Forwarded-Prefix');
             $request->server->remove('HTTP_X_FORWARDED_PREFIX');
         }
@@ -35,14 +39,14 @@ class IgnoreInvalidForwardedPrefix
     }
 
     /**
-     * A path that starts with a single `/`, with no `//`, backslash, `@`,
-     * control character or `..` segment.
+     * One path of plain segments (letters, digits, `.`, `_`, `~` and `-`),
+     * each after a single `/`, with no `.` or `..` segment, and at most a
+     * trailing `/`: nothing that could be read as a host, a query, a
+     * fragment, an escape, a second value or a step up.
      */
     public static function isValid(string $prefix): bool
     {
-        return str_starts_with($prefix, '/')
-            && ! str_contains($prefix, '//')
-            && ! preg_match('/[\\\\@\x00-\x1F\x7F]/', $prefix)
-            && ! preg_match('#(^|/)\.\.(/|$)#', $prefix);
+        return preg_match('#^(/[A-Za-z0-9._~-]+)+/?$#D', $prefix) === 1
+            && preg_match('#(^|/)\.{1,2}(/|$)#', $prefix) !== 1;
     }
 }

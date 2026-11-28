@@ -419,12 +419,17 @@ function findLeftovers(out, files, names) {
 }
 
 /**
- * The symlinks among `files`, each with whether it stays inside `out`:
- * relative, and resolving to a path under it. An absolute target never
- * does, since the export is unpacked somewhere else.
+ * The symlinks among `files`, each with whether it stays inside `out` and
+ * whether it points at anything at all. Inside means relative, and
+ * resolving, as the file system does, to a path under `out`: through any
+ * other symlinks on the way, which a lexical path.resolve() would skip, as
+ * in `leak -> up/../../etc/hostname` with `up -> ../..`. An absolute target
+ * never stays inside, since the export is unpacked somewhere else. A
+ * dangling one points at nothing in the export, such as an excluded file.
  */
 function symlinksIn(out, files) {
     const links = [];
+    const realOut = fs.realpathSync.native(out);
 
     for (const file of files) {
         const target = path.join(out, file);
@@ -434,13 +439,27 @@ function symlinksIn(out, files) {
         }
 
         const link = fs.readlinkSync(target);
-        const resolved = path.resolve(path.dirname(target), link);
+        /** @type {string | null} */
+        let resolved = null;
+
+        try {
+            resolved = fs.realpathSync.native(target);
+        } catch {
+            // Dangling, or a loop.
+        }
+
+        const lexicallyInside =
+            !path.isAbsolute(link) &&
+            path.resolve(path.dirname(target), link).startsWith(out + path.sep);
 
         links.push({
             file,
             link,
+            dangling: lexicallyInside && resolved === null,
             inside:
-                !path.isAbsolute(link) && resolved.startsWith(out + path.sep),
+                lexicallyInside &&
+                resolved !== null &&
+                resolved.startsWith(realOut + path.sep),
         });
     }
 
@@ -978,7 +997,19 @@ export function exportKit({
     // Symlinks are copied as they are: each has to point at a file in the
     // export, never at something outside it, wherever it's unpacked.
     const symlinks = symlinksIn(out, [...written]);
-    const outside = symlinks.filter((symlink) => !symlink.inside);
+    const dangling = symlinks.filter((symlink) => symlink.dangling);
+    const outside = symlinks.filter(
+        (symlink) => !symlink.dangling && !symlink.inside,
+    );
+
+    if (dangling.length > 0) {
+        fail(
+            'these symlinks point at nothing in the export (excluded, or not there at all):\n  ' +
+                dangling
+                    .map((symlink) => `${symlink.file} -> ${symlink.link}`)
+                    .join('\n  '),
+        );
+    }
 
     if (outside.length > 0) {
         fail(

@@ -875,6 +875,60 @@ void describe('exportKit', () => {
         assert.ok(logged.includes('  symlink: link.md -> README.md'));
     });
 
+    void test('refuses a symlink that leaves the export through another symlink', () => {
+        // Lexically, leak's target stays inside: up/.. cancels out. On the
+        // disk, up is a/, and the rest climbs out of the export.
+        const dir = 'a/b/c/d/e/f/g/h';
+        const leak = `up/${'../'.repeat(9)}etc/hostname`;
+
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.symlinkSync('../../../../../../..', path.join(root, dir, 'up'));
+        fs.symlinkSync(leak, path.join(root, dir, 'leak'));
+        track();
+
+        try {
+            assert.throws(
+                () => exportTo(path.join(tmp, 'symlink-chained')),
+                (error) =>
+                    error instanceof ExportError &&
+                    // Outside where /etc/hostname exists, dangling where not.
+                    /point (outside the export|at nothing in the export)/.test(
+                        error.message,
+                    ) &&
+                    error.message.includes(`${dir}/leak -> ${leak}`) &&
+                    !error.message.includes(`${dir}/up ->`),
+            );
+        } finally {
+            execFileSync('git', ['rm', '-q', '-r', '--cached', 'a'], {
+                cwd: root,
+            });
+            fs.rmSync(path.join(root, 'a'), { recursive: true });
+            track();
+        }
+    });
+
+    void test('refuses a symlink to a file the export leaves out', () => {
+        fs.symlinkSync('resources/js/e2e.ts', path.join(root, 'e2e-link.ts'));
+        track();
+
+        try {
+            assert.throws(
+                () => exportTo(path.join(tmp, 'symlink-dangling')),
+                (error) =>
+                    error instanceof ExportError &&
+                    error.message.includes(
+                        'point at nothing in the export (excluded, or not there at all):\n  e2e-link.ts -> resources/js/e2e.ts',
+                    ),
+            );
+        } finally {
+            execFileSync('git', ['rm', '-q', '--cached', 'e2e-link.ts'], {
+                cwd: root,
+            });
+            fs.rmSync(path.join(root, 'e2e-link.ts'));
+            track();
+        }
+    });
+
     void test('refuses kit.json paths outside the export or in .git', () => {
         const manifest = JSON.parse(
             fs.readFileSync(path.join(root, 'kits/demo/kit.json'), 'utf8'),

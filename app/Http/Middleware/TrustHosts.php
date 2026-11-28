@@ -7,6 +7,7 @@ namespace App\Http\Middleware;
 use Closure;
 use Illuminate\Http\Middleware\TrustHosts as Middleware;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -41,7 +42,13 @@ class TrustHosts extends Middleware
         try {
             // Checked now, while a made-up host still gets a 400 here,
             // rather than wherever the host is first read.
-            $request->getHost();
+            try {
+                $request->getHost();
+            } catch (SuspiciousOperationException $e) {
+                $this->forgetHost($request);
+
+                throw $e;
+            }
 
             return $next($request);
         } finally {
@@ -51,6 +58,26 @@ class TrustHosts extends Middleware
             // read it unchecked, or a headless frontend's Host would be
             // refused there.
             Request::setTrustedHosts([]);
+        }
+    }
+
+    /**
+     * Takes the refused host off the request, so that once the trusted
+     * hosts are cleared above, getHost() is '' for the rest of it, as it
+     * is in stock Laravel, and the exception renderer, a request logger or
+     * a terminate callback never reads the made-up host back. getHost()
+     * reads a trusted proxy's X-Forwarded-Host (or Forwarded) first, then
+     * the Host header, SERVER_NAME (which some servers fill in from Host)
+     * and SERVER_ADDR.
+     */
+    protected function forgetHost(Request $request): void
+    {
+        $request->headers->remove('X-Forwarded-Host');
+        $request->headers->remove('Forwarded');
+        $request->headers->set('Host', '');
+
+        foreach (['HTTP_HOST', 'HTTP_X_FORWARDED_HOST', 'HTTP_FORWARDED', 'SERVER_NAME', 'SERVER_ADDR'] as $key) {
+            $request->server->remove($key);
         }
     }
 }

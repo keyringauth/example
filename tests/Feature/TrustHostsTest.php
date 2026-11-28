@@ -4,10 +4,13 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\TrustHosts;
 use App\Support\Frontend;
+use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Foundation\Exceptions\Handler;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use LogicException;
 use Tests\TestCase;
+use Throwable;
 
 /**
  * Laravel answers for APP_URL's host only (bootstrap/app.php), so a Host
@@ -68,6 +71,35 @@ class TrustHostsTest extends TestCase
         $this->get('https://evil.example/login')->assertBadRequest();
         $this->get("https://{$host}/login")->assertOk();
         $this->get('https://evil.example/login')->assertBadRequest();
+    }
+
+    /**
+     * Symfony's trusted hosts are cleared once the host check is done, for
+     * Octane, but the refused host is taken off the request first, so the
+     * error page and anything run after the response, such as a request
+     * logger, read '' as in stock Laravel, never the made-up host.
+     */
+    public function test_a_refused_host_is_not_read_back_after_the_refusal()
+    {
+        $seen = [];
+
+        $handler = $this->app->make(ExceptionHandler::class);
+        $this->assertInstanceOf(Handler::class, $handler);
+        $handler->renderable(function (Throwable $e, Request $request) use (&$seen) {
+            $seen['renderer'] = $request->getHost();
+            $seen['url'] = url('/somewhere');
+        });
+        $this->app->terminating(function () use (&$seen) {
+            $seen['terminating'] = request()->getHost();
+        });
+
+        $this->withServerVariables(['SERVER_NAME' => 'evil.example'])
+            ->get('https://evil.example/login')
+            ->assertBadRequest();
+
+        $this->assertSame('', $seen['renderer']);
+        $this->assertSame('', $seen['terminating']);
+        $this->assertStringNotContainsString('evil.example', $seen['url']);
     }
 
     public function test_the_health_check_answers_at_any_host()

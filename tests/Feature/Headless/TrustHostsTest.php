@@ -4,11 +4,14 @@ namespace Tests\Feature\Headless;
 
 use App\Http\Middleware\TrustHosts;
 use App\Support\Frontend;
+use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Foundation\Exceptions\Handler;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Testing\TestResponse;
 use LogicException;
 use Tests\TestCase;
+use Throwable;
 
 /**
  * Headless, Laravel answers for APP_URL's host and FRONTEND_URL's: the
@@ -75,6 +78,34 @@ class TrustHostsTest extends TestCase
     public function test_the_forwarded_host_counts_only_from_a_trusted_proxy()
     {
         $this->throughTheFrontend('app.example.test', 'http://127.0.0.1:8001', peer: '203.0.113.5')->assertBadRequest();
+    }
+
+    /**
+     * The refused X-Forwarded-Host is taken off the request, so the error
+     * page and a terminate callback read '' rather than the made-up host,
+     * and the next request is still answered.
+     */
+    public function test_a_refused_forwarded_host_is_not_read_back_after_the_refusal()
+    {
+        $seen = [];
+
+        $handler = $this->app->make(ExceptionHandler::class);
+        $this->assertInstanceOf(Handler::class, $handler);
+        $handler->renderable(function (Throwable $e, Request $request) use (&$seen) {
+            $seen['renderer'] = $request->getHost();
+            $seen['url'] = url('/somewhere');
+        });
+        $this->app->terminating(function () use (&$seen) {
+            $seen['terminating'] = request()->getHost();
+        });
+
+        $this->throughTheFrontend('evil.example', 'http://127.0.0.1:8001')->assertBadRequest();
+
+        $this->assertSame('', $seen['renderer']);
+        $this->assertSame('', $seen['terminating']);
+        $this->assertStringNotContainsString('evil.example', $seen['url']);
+
+        $this->throughTheFrontend('app.example.test', 'http://127.0.0.1:8001')->assertOk();
     }
 
     public function test_the_frontends_requests_are_answered_after_others()

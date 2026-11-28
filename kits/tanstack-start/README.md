@@ -103,7 +103,7 @@ The checks, from `kits/tanstack-start`:
 ```bash
 npm run types:check
 npm run build
-npm test
+npm test                      # this kit's tests, and packages/ui-react's
 ```
 
 Lint and format run from the root, with `npm run check`. CI runs all three in the monorepo job, then exports the kit and runs the export's checks (see [The export](#the-export)). The browser tests run against this kit with `npm run test:browser:tanstack` (see the root README's "Browser tests").

@@ -72,7 +72,10 @@ export default defineConfig({
         ],
     },
     test: {
-        include: ['src/**/*.test.{ts,tsx}'],
+        include: [
+            'src/**/*.test.{ts,tsx}',
+            '../../packages/ui-react/src/**/*.test.{ts,tsx}', // @monorepo-only
+        ],
     },
     // `npm run check`, with the same rules as the backend's.
     // In the monorepo, the root's config runs it instead. // @monorepo-only

@@ -86,6 +86,7 @@ jobs:
               run: node --test bin/
             - run: npm run build
             - run: npm test
+            # Its tests run packages/ui-react's too.
             - name: TanStack Start kit
               run: |
                   npm test -w kits/tanstack-start

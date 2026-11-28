@@ -50,6 +50,7 @@ import {
     InsetCardTitle,
 } from '@keyringjs/ui-vue/inset-card';
 import { run } from '@keyringjs/ui-vue/keyring/actions';
+import { sameOriginUrl } from '@keyringjs/ui-vue/lib/url';
 import { infoFor } from '@keyringjs/ui-vue/keyring/factor-info';
 import { Label } from '@keyringjs/ui-vue/label';
 import { Spinner } from '@keyringjs/ui-vue/spinner';
@@ -177,7 +178,8 @@ function codesConfirmed(codes: string[] | null, continueTo?: string) {
 }
 
 function closeRecovery() {
-    const continueTo = recovery.value?.continue;
+    // Only ever a page on this site, whoever gave it.
+    const continueTo = sameOriginUrl(recovery.value?.continue);
     recovery.value = null;
 
     if (continueTo) {

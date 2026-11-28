@@ -254,7 +254,7 @@ class HeadlessModeTest extends TestCase
 
         $this->getJson(route('login'))
             ->assertOk()
-            ->assertExactJson(['page' => 'login', 'props' => ['canResetPassword' => true, 'canRegister' => true, 'status' => null]]);
+            ->assertExactJson(['page' => 'login', 'props' => ['canResetPassword' => true, 'canRegister' => true, 'providers' => [], 'status' => null]]);
 
         $this->getJson(route('register'))->assertOk()->assertJsonPath('page', 'register');
         $this->getJson(route('password.request'))->assertOk()->assertJsonPath('page', 'forgot-password');

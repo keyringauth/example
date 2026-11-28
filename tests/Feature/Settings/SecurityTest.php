@@ -159,14 +159,15 @@ class SecurityTest extends TestCase
 
     /**
      * Changing sign-in methods takes the strongest proof the account has.
-     * With a security key that's the key: a password and an authenticator
-     * app's code aren't enough.
+     * With a security key the account has had a while, that's the key: a
+     * password and an authenticator app's code aren't enough. A key added
+     * just now isn't established yet, so it doesn't raise the bar.
      */
     public function test_someone_with_a_security_key_has_to_use_it_to_reach_the_security_page()
     {
         $user = User::factory()->create();
-        $totp = Authenticator::factory()->totp()->default()->for($user, 'authenticatable')->create();
-        $key = Authenticator::factory()->securityKey()->for($user, 'authenticatable')->create(['name' => 'YubiKey']);
+        $totp = Authenticator::factory()->totp()->default()->established()->for($user, 'authenticatable')->create();
+        $key = Authenticator::factory()->securityKey()->established()->for($user, 'authenticatable')->create(['name' => 'YubiKey']);
 
         $this->actingAs($user)->verifiedWith($totp)
             ->get(route('security.edit'))

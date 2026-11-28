@@ -20,6 +20,10 @@ class ValidateEmailChange implements ValidatesEmailChanges
      * Don't check here whether the address is taken: Keyring answers the same
      * way either way, so nobody can find out who has an account.
      *
+     * `email:rfc,strict` only takes what Symfony Mailer can send to: the
+     * plain `email` rule lets through addresses such as
+     * `a(comment)@example.com`, which the mailer refuses.
+     *
      * @param  User  $user
      * @param  array<string, mixed>  $input
      */
@@ -28,7 +32,7 @@ class ValidateEmailChange implements ValidatesEmailChanges
         $input['email'] = is_string($input['email'] ?? null) ? Keyring::normalizeUsername($input['email']) : null;
 
         $validated = Validator::make($input, [
-            'email' => ['required', 'string', 'email', 'max:255'],
+            'email' => ['required', 'string', 'email:rfc,strict', 'max:255'],
         ])->validate();
 
         return Arr::string($validated, 'email');

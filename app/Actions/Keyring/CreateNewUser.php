@@ -21,6 +21,11 @@ class CreateNewUser implements CreatesNewUsers
      * same way either way, so nobody can use the form to find out who has
      * an account.
      *
+     * `email:rfc,strict` only takes what Symfony Mailer can send to: the
+     * plain `email` rule lets through addresses such as
+     * `a(comment)@example.com`, which the mailer refuses, so the
+     * verification email would fail after the account was made.
+     *
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
@@ -30,7 +35,7 @@ class CreateNewUser implements CreatesNewUsers
 
         return Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255'],
+            'email' => ['required', 'string', 'email:rfc,strict', 'max:255'],
             'password' => $this->passwordRules(context: [$input['name'] ?? null, $input['email']]),
         ])->validate();
     }

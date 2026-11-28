@@ -50,6 +50,20 @@ class ProfileUpdateTest extends TestCase
         $this->assertSame('test@example.com', $user->refresh()->email);
     }
 
+    public function test_a_new_address_mail_cant_be_sent_to_is_refused()
+    {
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'test@example.com']);
+
+        // Laravel's plain `email` rule lets it through; Symfony Mailer doesn't.
+        $this->actingAs($user)->withAssurance(Assurance::AAL1)
+            ->post(route('keyring.email.store'), ['email' => 'a(comment)@example.com'])
+            ->assertSessionHasErrors('email');
+
+        Notification::assertNothingSent();
+        $this->assertSame('test@example.com', $user->refresh()->email);
+    }
+
     /**
      * A second factor the account has had for a while
      * (keyring.email_changes.established_after, a week by default) is proof

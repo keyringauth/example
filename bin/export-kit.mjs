@@ -35,14 +35,21 @@
  *   6. Prepend the kit's `readme`, without its monorepo-only text, to the
  *      README.
  *   7. Refuse to finish while any file still names a workspace package, or
- *      mentions anything in the kit's `forbid` list, in its text or its path:
- *      what it leaves out, like the monorepo's demo, which no exported file
- *      may still reach.
+ *      mentions anything in the kit's `forbid` list, in its text, its bytes
+ *      or its path, or still has the monorepo-only tag in it (a tag in a
+ *      comment style stripMonorepoOnly doesn't know), or is a symlink that
+ *      points outside the export. Only the lockfiles step 8 rewrites are
+ *      left out of the text scan until then.
  *   8. Update package-lock.json and composer.lock to match, without moving
  *      any version: packages the kit removed leave the locks, and nothing
  *      else changes (needs npm and composer; --skip-lock leaves them as
  *      copied). A `frontend` gets a package-lock.json of its own, made from
- *      the monorepo's, with the versions its workspace has there.
+ *      the monorepo's, with the versions its workspace has there. Every npm
+ *      lockfile then has to be fit to release: no linked or `file:` package,
+ *      and an `integrity` hash for every package downloaded from a registry.
+ *
+ * Paths a kit.json writes to (`copy[].to`, `inline[].to`) and its `readme`
+ * have to be relative, with no `..` and nothing under `.git/`.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -61,6 +68,10 @@ const MONOREPO_ONLY = ['kits/', 'packages/', 'bin/', '.github/'];
 // end of the line or the comment's close. ":start" and ":end" mark a block.
 const MARKER =
     /(?:\/\/|#|\/\*|<!--|^\s*\*)\s*@monorepo-only(:start|:end)?(?=\s|$|-->|\*\/)/;
+
+// The tag itself, wherever it is: what's left of it after the export
+// stripped what it recognised is a tag it didn't.
+const TAG = '@monorepo-only';
 
 export class ExportError extends Error {}
 
@@ -92,6 +103,33 @@ function writeJson(file, data) {
 /** Whether `file` is `entry`, or inside it when `entry` ends with a slash. */
 function matches(file, entry) {
     return entry.endsWith('/') ? file.startsWith(entry) : file === entry;
+}
+
+/**
+ * Refuses a kit.json path that could reach outside the export or the
+ * repository: absolute (POSIX, Windows or UNC), with a `..` segment, or in
+ * `.git`. A trailing slash (a directory) is fine.
+ */
+export function checkRelativePath(value, label) {
+    if (typeof value !== 'string' || value === '') {
+        fail(`${label} has to be a path`);
+    }
+
+    if (/^[\\/]|^[a-z]:/i.test(value)) {
+        fail(`${label} has to be relative, not ${value}`);
+    }
+
+    const segments = value.split(/[\\/]/);
+
+    if (segments.includes('..')) {
+        fail(`${label} can't have a .. in it: ${value}`);
+    }
+
+    if (segments.some((segment) => segment.toLowerCase() === '.git')) {
+        fail(`${label} can't be in .git: ${value}`);
+    }
+
+    return value;
 }
 
 /** RFC 7396 JSON merge patch, keeping the target's key order. */
@@ -282,6 +320,17 @@ function isWorkspace(root, workspace) {
     );
 }
 
+/** `file` in `out`, refusing anything that would land outside it. */
+function inside(out, file) {
+    const target = path.resolve(out, file);
+
+    if (!target.startsWith(out + path.sep)) {
+        fail(`${file} would be written outside the export`);
+    }
+
+    return target;
+}
+
 function copyFile(from, to) {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.rmSync(to, { force: true });
@@ -322,8 +371,9 @@ function run(command, args, cwd, log = console.log) {
 }
 
 /**
- * Lists the files whose path or text still contains any of `names`, with
- * the name. Binary files and symlinks are only checked by their path.
+ * Lists the files whose path, contents or symlink target still contains
+ * any of `names`, with the name. A binary file is searched for each name's
+ * UTF-8 bytes, so a name in an image's or font's metadata counts too.
  */
 function findLeftovers(out, files, names) {
     const leftovers = [];
@@ -336,27 +386,120 @@ function findLeftovers(out, files, names) {
         }
 
         const target = path.join(out, file);
+        const stat = lstat(target);
 
-        if (lstat(target)?.isFile() !== true) {
+        if (stat?.isSymbolicLink()) {
+            const link = fs.readlinkSync(target);
+
+            for (const name of names) {
+                if (link.includes(name)) {
+                    leftovers.push(
+                        `${file} (${name}, in its symlink's target)`,
+                    );
+                }
+            }
+
+            continue;
+        }
+
+        if (stat?.isFile() !== true) {
             continue;
         }
 
         const buffer = fs.readFileSync(target);
 
-        if (!isText(buffer)) {
-            continue;
-        }
-
-        const text = buffer.toString('utf8');
-
         for (const name of names) {
-            if (text.includes(name)) {
+            if (buffer.includes(Buffer.from(name, 'utf8'))) {
                 leftovers.push(`${file} (${name})`);
             }
         }
     }
 
     return leftovers;
+}
+
+/**
+ * The symlinks among `files`, each with whether it stays inside `out`:
+ * relative, and resolving to a path under it. An absolute target never
+ * does, since the export is unpacked somewhere else.
+ */
+function symlinksIn(out, files) {
+    const links = [];
+
+    for (const file of files) {
+        const target = path.join(out, file);
+
+        if (lstat(target)?.isSymbolicLink() !== true) {
+            continue;
+        }
+
+        const link = fs.readlinkSync(target);
+        const resolved = path.resolve(path.dirname(target), link);
+
+        links.push({
+            file,
+            link,
+            inside:
+                !path.isAbsolute(link) && resolved.startsWith(out + path.sep),
+        });
+    }
+
+    return links;
+}
+
+/**
+ * What keeps an npm lockfile from being released as it is: a package that's
+ * a link or a `file:` path (a local checkout, or a workspace), or one
+ * downloaded from a registry without the `integrity` hash npm checks it
+ * against. Packages bundled inside another (`inBundle`) come with it.
+ */
+export function unreleasableLockEntries(lock) {
+    const problems = [];
+
+    for (const [key, entry] of Object.entries(lock.packages ?? {})) {
+        if (key === '' || entry.inBundle) {
+            continue;
+        }
+
+        const resolved =
+            typeof entry.resolved === 'string' ? entry.resolved : '';
+        const version = typeof entry.version === 'string' ? entry.version : '';
+
+        if (entry.link) {
+            problems.push(`${key} (a link to ${resolved || 'a local path'})`);
+        } else if (
+            resolved.startsWith('file:') ||
+            version.startsWith('file:')
+        ) {
+            problems.push(`${key} (a local file: package)`);
+        } else if (/^https?:/i.test(resolved)) {
+            if (typeof entry.integrity !== 'string' || entry.integrity === '') {
+                problems.push(`${key} (no integrity for ${resolved})`);
+            }
+        } else if (resolved !== '' && !/^git\+|^git:/.test(resolved)) {
+            problems.push(`${key} (resolved to a local path, ${resolved})`);
+        } else if (resolved === '' && key.startsWith('node_modules/')) {
+            problems.push(`${key} (not resolved from anywhere)`);
+        }
+    }
+
+    // The dependencies of lockfile v1, which npm 7+ still writes alongside.
+    const walk = (dependencies, prefix) => {
+        for (const [name, entry] of Object.entries(dependencies ?? {})) {
+            const version =
+                typeof entry.version === 'string' ? entry.version : '';
+
+            if (version.startsWith('file:') || version.startsWith('link:')) {
+                problems.push(`${prefix}${name} (a local ${version})`);
+            }
+
+            walk(entry.dependencies, `${prefix}${name} > `);
+        }
+    };
+
+    walk(lock.dependencies, '');
+
+    return problems;
 }
 
 /**
@@ -482,6 +625,18 @@ export function exportKit({
         fail(`kits/${kitName}/kit.json says its name is "${kit.name}"`);
     }
 
+    for (const [index, entry] of kit.copy.entries()) {
+        checkRelativePath(entry.to, `copy[${index}].to`);
+    }
+
+    for (const [index, entry] of kit.inline.entries()) {
+        checkRelativePath(entry.to, `inline[${index}].to`);
+    }
+
+    if (kit.readme !== undefined) {
+        checkRelativePath(kit.readme, 'readme');
+    }
+
     const out = path.resolve(outArg);
 
     if (
@@ -580,7 +735,7 @@ export function exportKit({
                 fail(`inline: ${file} would overwrite the app's ${target}`);
             }
 
-            copyFile(path.join(root, file), path.join(out, target));
+            copyFile(path.join(root, file), inside(out, target));
             written.add(target);
 
             if (
@@ -637,7 +792,7 @@ export function exportKit({
                 ? entry.to + file.slice(entry.from.length)
                 : entry.to;
 
-            copyFile(path.join(root, file), path.join(out, target));
+            copyFile(path.join(root, file), inside(out, target));
             written.add(target);
         }
     }
@@ -777,9 +932,14 @@ export function exportKit({
     // in a template literal, in an unquoted CSS url(), or in prose. Nor may
     // anything mention what the kit forbids, in its text or its path: what
     // it excluded, which whatever still reaches for would break without.
-    const exported = [...written].filter(
-        (file) => !/\.lock$|-lock\.json$/.test(file),
-    );
+    //
+    // Only the lockfiles step 8 rewrites wait until then: until npm and
+    // composer have trimmed them, they still list what the kit removed.
+    const lockfiles = [
+        'composer.lock',
+        ...apps.map((app) => `${app}package-lock.json`),
+    ];
+    const exported = [...written].filter((file) => !lockfiles.includes(file));
     const leftovers = findLeftovers(out, exported, workspaceNames);
 
     if (leftovers.length > 0) {
@@ -799,12 +959,46 @@ export function exportKit({
         );
     }
 
+    // A tag in a comment stripMonorepoOnly doesn't recognise (Blade's
+    // {{-- --}}, an ini file's ;, SQL's --) keeps its line, monorepo-only
+    // text and all, so any tag still there stops the export.
+    const tagged = findLeftovers(out, [...written], [TAG]).filter(
+        (leftover) => !leftover.endsWith('in its path)'),
+    );
+
+    if (tagged.length > 0) {
+        fail(
+            `these files still have ${TAG} in them, in a comment the export ` +
+                "doesn't recognise (only //, #, /*, <!-- and a block " +
+                "comment's *), so its text would ship: move the tag into " +
+                `one of those, or exclude the files:\n  ${tagged.join('\n  ')}`,
+        );
+    }
+
+    // Symlinks are copied as they are: each has to point at a file in the
+    // export, never at something outside it, wherever it's unpacked.
+    const symlinks = symlinksIn(out, [...written]);
+    const outside = symlinks.filter((symlink) => !symlink.inside);
+
+    if (outside.length > 0) {
+        fail(
+            'these symlinks point outside the export:\n  ' +
+                outside
+                    .map((symlink) => `${symlink.file} -> ${symlink.link}`)
+                    .join('\n  '),
+        );
+    }
+
+    for (const symlink of symlinks) {
+        log(`  symlink: ${symlink.file} -> ${symlink.link}`);
+    }
+
     for (const file of written) {
         const target = path.join(out, file);
 
         if (
             lstat(target)?.isFile() &&
-            !/\.lock$|-lock\.json$/.test(file) &&
+            !lockfiles.includes(file) &&
             fs.readFileSync(target).includes('packages/')
         ) {
             log(
@@ -846,11 +1040,28 @@ export function exportKit({
             });
         }
 
-        const lockfiles = apps.map((app) => `${app}package-lock.json`);
-        const lockLeftovers = findLeftovers(out, lockfiles, workspaceNames);
+        const npmLockfiles = apps.map((app) => `${app}package-lock.json`);
+        const lockLeftovers = findLeftovers(out, npmLockfiles, workspaceNames);
 
         if (lockLeftovers.length > 0) {
             fail(`these lockfiles still link ${lockLeftovers.join(', ')}`);
+        }
+
+        // What a starter's `npm ci` installs: from the registry, each
+        // package checked against its hash, never a local checkout.
+        for (const lockfile of npmLockfiles) {
+            const problems = unreleasableLockEntries(
+                readJson(path.join(out, lockfile)),
+            );
+
+            if (problems.length > 0) {
+                fail(
+                    `${lockfile} can't be released: every package has to come ` +
+                        'from a registry with its integrity hash (run npm ' +
+                        'install against the published packages, with no ' +
+                        `local links, and commit the lock):\n  ${problems.join('\n  ')}`,
+                );
+            }
         }
 
         run(

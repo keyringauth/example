@@ -183,9 +183,22 @@ void describe('the built server', () => {
         assert.equal(response.headers.get('x-powered-by'), null);
     });
 
+    // Vue Router matches a path whatever its case, and Nuxt folds the case
+    // of the route rules to match, so /Reset-Password/<token> opens the
+    // page with its rules too, never rendered on the server without them.
     void test('renders the pages emailed links open in the browser only, with no referrer', async () => {
-        for (const route of emailedLinkRoutes) {
+        const paths = emailedLinkRoutes.flatMap((route) => {
             const path = route.replaceAll('*', 'x');
+
+            return [
+                path,
+                path.replace(/(?<=\/)[a-z]/g, (letter) => letter.toUpperCase()),
+                path.toUpperCase(),
+                `${path}/`,
+            ];
+        });
+
+        for (const path of paths) {
             const { response, body } = await get(path);
 
             assert.equal(response.status, 200, path);

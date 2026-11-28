@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Responses\PageResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Keyring\Changes\AuthenticatorChanges;
 use Keyring\Contracts\Enrollable;
 use Keyring\Devices\DeviceManager;
+use Keyring\Enums\Category;
 use Keyring\Facades\Keyring;
 use Keyring\Models\Authenticator;
 use Keyring\Models\SecurityEvent;
@@ -27,9 +29,14 @@ class SecurityController extends Controller
      *
      * A headless frontend loads the same props as JSON (PageResponse).
      */
-    public function edit(Request $request, DeviceManager $devices, Sessions $sessions, SessionAssurance $assurance): PageResponse
+    public function edit(Request $request, DeviceManager $devices, Sessions $sessions, SessionAssurance $assurance, AuthenticatorChanges $changes): PageResponse
     {
         $user = $request->user();
+        $enrollable = Keyring::registered()->filter(fn ($factor) => $factor instanceof Enrollable);
+        // While a sign-in method is new, or one was just removed, Keyring
+        // refuses to remove, rename or replace the ones the account has had
+        // a while ("Frozen Sign-In Methods" in its docs).
+        $freeze = $changes->frozen($user);
 
         return new PageResponse('settings/security', [
             'authenticators' => $user->keyring->all()
@@ -37,12 +44,25 @@ class SecurityController extends Controller
                 ->map(fn (Authenticator $authenticator) => [
                     ...$authenticator->factor()->present($authenticator),
                     'isDefault' => $authenticator->is_default,
+                    // Held by the freeze: one the account has had a while,
+                    // and counts on (a factor, or recovery codes with some
+                    // left), as Keyring decides it. A newer one can always
+                    // be removed, and an emailed code isn't a factor.
+                    'frozen' => $freeze !== null
+                        && $user->keyring->isEstablished($authenticator)
+                        && array_any($authenticator->factor()->categories($authenticator), fn (Category $category) => $category->authenticates()),
                 ])
                 ->values(),
-            'enrollable' => Keyring::registered()
-                ->filter(fn ($factor) => $factor instanceof Enrollable)
-                ->map(fn ($factor) => $factor->key())
+            'enrollable' => $enrollable->map(fn ($factor) => $factor->key())->values(),
+            // The factors that take the current password to add: second
+            // factors, while the account has a password and no second
+            // factor it has had a while. Asked for before beginning.
+            'passwordToAdd' => $enrollable
+                ->filter(fn (Enrollable $factor) => $changes->needsPassword($user, $factor))
+                ->map(fn (Enrollable $factor) => $factor->key())
                 ->values(),
+            // Why, and until when (ISO 8601), or null when nothing's held.
+            'frozen' => $freeze === null ? null : [...$freeze->toArray(), 'message' => $freeze->message()],
             'devices' => $devices->list($request, $user),
             'sessions' => $sessions->list($request, $user),
             'activity' => Keyring::activity($user, 20)->map(fn (SecurityEvent $event) => [

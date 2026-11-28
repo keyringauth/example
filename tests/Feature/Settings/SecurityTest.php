@@ -227,6 +227,68 @@ class SecurityTest extends TestCase
     }
 
     /**
+     * Adding a first second factor takes the password, so the page says
+     * which factors will ask for it before the user begins.
+     */
+    public function test_the_page_says_which_factors_take_the_password_to_add()
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->withAssurance(Assurance::AAL1)
+            ->get(route('security.edit'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('passwordToAdd', fn ($factors) => collect($factors)->contains('totp')
+                    && collect($factors)->contains('passkey')
+                    && ! collect($factors)->contains('recovery'))
+                ->where('frozen', null));
+
+        // A second factor from today doesn't count yet: a copy of the
+        // session could have added it.
+        $totp = Authenticator::factory()->totp()->for($user, 'authenticatable')->create();
+
+        $this->actingAs($user->fresh())->withAssurance(Assurance::AAL2)
+            ->get(route('security.edit'))
+            ->assertInertia(fn (Assert $page) => $page->where('passwordToAdd', fn ($factors) => collect($factors)->contains('passkey')));
+
+        $totp->forceFill(['created_at' => now()->subMonth()])->save();
+
+        $this->actingAs($user->fresh())->withAssurance(Assurance::AAL2)
+            ->get(route('security.edit'))
+            ->assertInertia(fn (Assert $page) => $page->where('passwordToAdd', []));
+    }
+
+    /**
+     * A new sign-in method holds changes to the ones the account has had a
+     * while. The page says why and until when, and which ones it holds.
+     */
+    public function test_the_page_says_when_sign_in_changes_are_frozen()
+    {
+        $user = User::factory()->create();
+        $old = Authenticator::factory()->totp()->default()->established()->for($user, 'authenticatable')->create(['name' => 'Old phone']);
+        $codes = Authenticator::factory()->recoveryCodes()->established()->for($user, 'authenticatable')->create();
+
+        $this->actingAs($user)->withAssurance(Assurance::AAL2)
+            ->get(route('security.edit'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('frozen', null)
+                ->where('authenticators', fn ($rows) => collect($rows)->every(fn (array $row) => $row['frozen'] === false)));
+
+        $new = Authenticator::factory()->totp()->for($user, 'authenticatable')->create(['name' => 'New phone']);
+
+        $this->actingAs($user->fresh())->withAssurance(Assurance::AAL2)
+            ->get(route('security.edit'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('frozen.reason', 'new-authenticator')
+                ->where('frozen.until', $new->created_at->addDays(7)->toIso8601String())
+                ->where('frozen.message', fn (string $message) => str_contains($message, 'A sign-in method was added recently.'))
+                ->where('authenticators', fn ($rows) => collect($rows)->mapWithKeys(fn (array $row) => [$row['id'] => $row['frozen']])->sortKeys()->all() === collect([
+                    $old->id => true,
+                    $codes->id => true,
+                    $new->id => false,
+                ])->sortKeys()->all()));
+    }
+
+    /**
      * Keyring::requirePasswordChange() holds the user on this page, which is
      * keyring.password_change_url, until the password changes.
      */

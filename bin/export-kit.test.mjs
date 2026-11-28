@@ -881,40 +881,37 @@ void describe('exportKit', () => {
         );
 
         try {
-            for (const [patch, message] of [
-                [
-                    {
-                        copy: [
-                            { from: 'kits/demo/cors.php', to: '../cors.php' },
-                        ],
+            const copyTo = (to) => ({
+                copy: [{ from: 'kits/demo/cors.php', to }],
+            });
+
+            for (const { patch, message } of [
+                {
+                    patch: copyTo('../cors.php'),
+                    message: /copy\[0\]\.to can't have a \.\./,
+                },
+                {
+                    patch: copyTo('/tmp/cors.php'),
+                    message: /copy\[0\]\.to has to be relative/,
+                },
+                {
+                    patch: copyTo('.git/hooks/post-checkout'),
+                    message: /copy\[0\]\.to can't be in \.git/,
+                },
+                {
+                    patch: {
+                        inline: [{ ...manifest.inline[0], to: '../../app/' }],
                     },
-                    /copy\[0\]\.to can't have a \.\./,
-                ],
-                [
-                    {
-                        copy: [
-                            { from: 'kits/demo/cors.php', to: '/tmp/cors.php' },
-                        ],
-                    },
-                    /copy\[0\]\.to has to be relative/,
-                ],
-                [
-                    {
-                        copy: [
-                            {
-                                from: 'kits/demo/cors.php',
-                                to: '.git/hooks/post-checkout',
-                            },
-                        ],
-                    },
-                    /copy\[0\]\.to can't be in \.git/,
-                ],
-                [
-                    { inline: [{ ...manifest.inline[0], to: '../../app/' }] },
-                    /inline\[0\]\.to can't have a \.\./,
-                ],
-                [{ readme: '../README.md' }, /readme can't have a \.\./],
-                [{ readme: '/etc/motd' }, /readme has to be relative/],
+                    message: /inline\[0\]\.to can't have a \.\./,
+                },
+                {
+                    patch: { readme: '../README.md' },
+                    message: /readme can't have a \.\./,
+                },
+                {
+                    patch: { readme: '/etc/motd' },
+                    message: /readme has to be relative/,
+                },
             ]) {
                 write('kits/demo/kit.json', { ...manifest, ...patch });
 

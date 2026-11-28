@@ -34,3 +34,9 @@ composer dev
 Either way you get a `.env` with an app key and a migrated SQLite database. `php artisan db:seed` adds a test user, `test@example.com` with the password `password`, who is asked to add a second factor at their first sign in.
 
 `APP_URL` in `.env` has to be the address you open the app at: Keyring builds the passkey origin and every emailed link from it. `laravel new my-app` sets it (to `http://my-app.test` under Herd or Valet, `http://localhost:8000` otherwise), and `composer create-project` sets `http://localhost:8000`, where `composer dev` serves. After `laravel new .`, or to serve the app anywhere else, set it yourself.
+
+## In production
+
+- In `.env`: `APP_ENV=production` and `APP_DEBUG=false`. `.env.example` turns debug on for local work, and with it any error page shows the exception's message, file, stack trace and the request to whoever caused it.
+- `APP_URL` as the site's `https://` address, such as `https://example.com`, and `SESSION_SECURE_COOKIE=true`. Passkeys need a secure origin, Keyring builds every emailed link from `APP_URL`, and Laravel only answers for `APP_URL`'s host: a request with any other `Host` gets a `400`.
+- `TRUSTED_PROXIES`, when a load balancer or reverse proxy is in front, as its addresses, never `*`: only then is it believed about HTTPS and the visitor's address.

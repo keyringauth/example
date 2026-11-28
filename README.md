@@ -220,6 +220,8 @@ Passkeys need a secure context. `http://localhost` counts, so open the app as `l
 
 Emails (codes, email change links, security notices) go to `storage/logs/laravel.log`. `composer dev` shows that log as it's written.
 
+On a server, set `APP_ENV=production` and `APP_DEBUG=false`: `.env.example` turns debug on for local work, and with it an error shows its message, file and stack trace to whoever caused it. Laravel only answers for `APP_URL`'s host (and, headless, `FRONTEND_URL`'s): a request with any other `Host` gets a `400`, so no link it builds can follow a made-up one. Laravel skips that check when `APP_ENV` is `local`.
+
 <!-- @monorepo-only:start -->
 
 To see how they look, open `http://localhost:8000/emails` while running locally: a gallery of every email the app sends, Keyring's and Laravel's verification and password reset emails, each with sample content (see [Emails](#emails)).
@@ -363,6 +365,8 @@ Each link signs the browser out first, then signs in or starts the sign in as on
 ## Headless frontends
 
 The same backend serves frontends Laravel doesn't serve, such as a TanStack Start or Nuxt app on one origin that passes everything under `/backend` on to Laravel. Set `APP_FRONTEND=headless` and `APP_URL` to the frontend's address: Laravel then renders no pages, the app's pages and Keyring's answer JSON requests with their name and props, `GET /api/me` has the shared props, and Keyring sends users to the frontend's pages. [docs/headless-api.md](docs/headless-api.md) lists the settings and every endpoint with its JSON. Inertia stays the default, and Inertia visits get what they always have.
+
+Headless, Laravel trusts a proxy on loopback by default (`TRUSTED_PROXIES` is `127.0.0.1,::1`), since that's how the frontend's server on the same host passes on the browser's host, scheme and address. Anything else that reaches Laravel's port from loopback is believed too, so Laravel's port must only be reachable by the frontend's server (listening on `127.0.0.1`, with no tunnel or published port in front of it), or `TRUSTED_PROXIES` should be pinned to the address the frontend's server connects from.
 
 Headless mode needs Keyring 0.4 or later, and the headless kits `@keyringjs/keyring` 0.2 or later, neither released yet. Until they are, `composer.json` stays on Keyring `^0.3`, which runs the Inertia app but not headless mode.
 

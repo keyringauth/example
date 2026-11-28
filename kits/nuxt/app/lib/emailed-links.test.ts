@@ -13,6 +13,19 @@ describe('the pages emailed links open', () => {
         }
     });
 
+    test('with a trailing slash, or at another case', () => {
+        for (const path of [
+            '/reset-password/token/',
+            '/email/verify/1/hash/',
+            '/email-changes/1/confirm/token/',
+            '/devices/1/report/',
+            '/Reset-Password/token',
+            '/DEVICES/1/Report/',
+        ]) {
+            expect(isEmailedLink(path), path).toBe(true);
+        }
+    });
+
     test('and no others', () => {
         for (const path of [
             '/reset-password',

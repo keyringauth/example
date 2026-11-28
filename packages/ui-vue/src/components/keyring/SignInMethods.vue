@@ -106,12 +106,15 @@ const offered = computed(() =>
 // method, the page they were going to, and carries on there once the codes
 // are saved, with a full page load. An emailed code gets `continue` too,
 // with no codes, though it isn't a second factor, so visiting it sends
-// them straight back here as a reload would, keeping the toast.
+// them straight back here as a reload would, keeping the toast. Either
+// way, only ever a page on this site, whoever gave it.
 function showCodesOrReload(codes?: string[] | null, continueTo?: string) {
+    const onThisSite = sameOriginUrl(continueTo);
+
     if (codes) {
         recovery.value = { codes, continue: continueTo };
-    } else if (continueTo) {
-        router.visit(continueTo);
+    } else if (onThisSite) {
+        router.visit(onThisSite);
     } else {
         router.reload();
     }

@@ -135,12 +135,15 @@ export default function SignInMethods({
     // saved, with a full page load, since that page may not be an Inertia
     // one. An emailed code gets `continue` too, with no codes, though it
     // isn't a second factor, so visiting it sends them straight back here
-    // as a reload would, keeping the toast.
+    // as a reload would, keeping the toast. Either way, only ever a page on
+    // this site, whoever gave it.
     function showCodesOrReload(codes?: string[] | null, continueTo?: string) {
+        const onThisSite = sameOriginUrl(continueTo);
+
         if (codes) {
             setRecovery({ codes, continue: continueTo });
-        } else if (continueTo) {
-            router.visit(continueTo);
+        } else if (onThisSite) {
+            router.visit(onThisSite);
         } else {
             router.reload();
         }

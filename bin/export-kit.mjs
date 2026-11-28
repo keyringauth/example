@@ -468,9 +468,11 @@ function symlinksIn(out, files) {
 
 /**
  * What keeps an npm lockfile from being released as it is: a package that's
- * a link or a `file:` path (a local checkout, or a workspace), or one
+ * a link or a `file:` path (a local checkout, or a workspace), one
  * downloaded from a registry without the `integrity` hash npm checks it
- * against. Packages bundled inside another (`inBundle`) come with it.
+ * against, or one from git (`git+https:`, `git+ssh:`, `git:`), which npm
+ * locks to a commit but keeps no integrity for either. Packages bundled
+ * inside another (`inBundle`) come with it.
  */
 export function unreleasableLockEntries(lock) {
     const problems = [];
@@ -495,9 +497,11 @@ export function unreleasableLockEntries(lock) {
             if (typeof entry.integrity !== 'string' || entry.integrity === '') {
                 problems.push(`${key} (no integrity for ${resolved})`);
             }
-        } else if (resolved !== '' && !/^git\+|^git:/.test(resolved)) {
+        } else if (/^git\+|^git:/i.test(resolved)) {
+            problems.push(`${key} (a git dependency, ${resolved})`);
+        } else if (resolved !== '') {
             problems.push(`${key} (resolved to a local path, ${resolved})`);
-        } else if (resolved === '' && key.startsWith('node_modules/')) {
+        } else if (key.startsWith('node_modules/')) {
             problems.push(`${key} (not resolved from anywhere)`);
         }
     }
@@ -510,6 +514,10 @@ export function unreleasableLockEntries(lock) {
 
             if (version.startsWith('file:') || version.startsWith('link:')) {
                 problems.push(`${prefix}${name} (a local ${version})`);
+            } else if (/^git\+|^git:/i.test(version)) {
+                problems.push(
+                    `${prefix}${name} (a git dependency, ${version})`,
+                );
             }
 
             walk(entry.dependencies, `${prefix}${name} > `);

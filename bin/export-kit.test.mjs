@@ -310,7 +310,7 @@ void describe('unreleasableLockEntries', () => {
         );
     });
 
-    void test('refuses a registry package without its integrity, a link and a file: package', () => {
+    void test('refuses a registry package without its integrity, a link, a file: package and a git one', () => {
         const problems = unreleasableLockEntries({
             packages: {
                 '': { name: 'app' },
@@ -333,6 +333,20 @@ void describe('unreleasableLockEntries', () => {
                     resolved: '../elsewhere',
                 },
                 'node_modules/nowhere': { version: '1.0.0' },
+                'node_modules/from-git': {
+                    version: '1.0.0',
+                    resolved:
+                        'git+ssh://git@github.com/example/from-git.git#0123456789abcdef0123456789abcdef01234567',
+                },
+                'node_modules/from-git-protocol': {
+                    version: '1.0.0',
+                    resolved: 'git://github.com/example/old.git#abc',
+                },
+            },
+            dependencies: {
+                'v1-git': {
+                    version: 'git+https://github.com/example/v1.git#abc',
+                },
             },
         });
 
@@ -342,6 +356,9 @@ void describe('unreleasableLockEntries', () => {
             'node_modules/local (a local file: package)',
             'node_modules/elsewhere (resolved to a local path, ../elsewhere)',
             'node_modules/nowhere (not resolved from anywhere)',
+            'node_modules/from-git (a git dependency, git+ssh://git@github.com/example/from-git.git#0123456789abcdef0123456789abcdef01234567)',
+            'node_modules/from-git-protocol (a git dependency, git://github.com/example/old.git#abc)',
+            'v1-git (a git dependency, git+https://github.com/example/v1.git#abc)',
         ]);
     });
 });

@@ -65,7 +65,7 @@ test('sends someone with only a password to add a second factor', async ({
     await expectAskedForSecondFactor(page);
 
     await addVirtualAuthenticator(page);
-    await addKey(page, 'Passkey', '/settings/profile');
+    await addKey(page, 'Passkey', '/settings/profile', user.password);
     await page.goto('/settings/security');
     await expect(
         page.getByText('Add a second factor to carry on'),
@@ -90,7 +90,7 @@ test('stays on the security page when nothing sent them there', async ({
     await expectAskedForSecondFactor(page);
 
     await addVirtualAuthenticator(page);
-    await addKey(page, 'Passkey');
+    await addKey(page, 'Passkey', undefined, user.password);
     await expect(
         page.getByRole('button', { name: 'I’ve saved these, continue' }),
     ).toHaveCount(0);
@@ -171,7 +171,7 @@ test("signs in with a passkey from the email field's autofill", async ({
 
     await signInWithPassword(page, user.email, user.password);
     await expectAskedForSecondFactor(page);
-    await addKey(page, 'Passkey', '/dashboard');
+    await addKey(page, 'Passkey', '/dashboard', user.password);
 
     // The login page asks the browser for passkeys as soon as it loads, and
     // the virtual authenticator offers one straight away.
@@ -189,7 +189,7 @@ test('signs in with the passkey button while autofill is waiting', async ({
 
     await signInWithPassword(page, user.email, user.password);
     await expectAskedForSecondFactor(page);
-    await addKey(page, 'Passkey', '/dashboard');
+    await addKey(page, 'Passkey', '/dashboard', user.password);
 
     // Nothing answers yet, so autofill's request stays open until the button
     // replaces it. Then the key answers the button's request.
@@ -208,7 +208,7 @@ test('asks for the security key after the password', async ({ page }) => {
 
     await signInWithPassword(page, user.email, user.password);
     await expectAskedForSecondFactor(page);
-    await addKey(page, 'Security key', '/dashboard');
+    await addKey(page, 'Security key', '/dashboard', user.password);
 
     await signOut(page);
     await signInWithPassword(page, user.email, user.password);

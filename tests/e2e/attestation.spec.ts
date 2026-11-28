@@ -11,6 +11,7 @@ import { join, resolve } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import {
     addVirtualAuthenticator,
+    chooseToAdd,
     authenticators,
     configureApp,
     createUser,
@@ -172,9 +173,14 @@ function decodeCbor(bytes: Buffer, at = 0): { value: any; next: number } {
 /**
  * Add a passkey or security key from Settings → Security, as far as the
  * app's answer: what Keyring asked the browser for, what the page sent back,
- * the status Keyring answered with and how many errors it reported.
+ * the status Keyring answered with and how many errors it reported. The
+ * users here have only a password, which a first second factor takes.
  */
-async function add(page: Page, label: 'Passkey' | 'Security key') {
+async function add(
+    page: Page,
+    label: 'Passkey' | 'Security key',
+    password: string,
+) {
     const url = `/user/authenticators/${label === 'Passkey' ? 'passkey' : 'security-key'}`;
 
     await page.goto('/settings/security');
@@ -185,10 +191,7 @@ async function add(page: Page, label: 'Passkey' | 'Security key') {
         page.waitForResponse((response) =>
             response.url().endsWith(`${url}/confirm`),
         ),
-        page
-            .getByRole('button', { name: 'Add', exact: true })
-            .click()
-            .then(() => page.getByRole('menuitem', { name: label }).click()),
+        chooseToAdd(page, label, password),
     ]);
 
     return {
@@ -299,7 +302,7 @@ test('adds a security key whose attestation chains to a root the app trusts, and
     await addVirtualAuthenticator(page, 'usb');
     const user = await signIn(page);
 
-    const attempt = await add(page, 'Security key');
+    const attempt = await add(page, 'Security key', user.password);
 
     // Keyring asked for the maker's word, and the key sent a certificate
     // that is not the one the app trusts, only signed by the same maker.
@@ -353,7 +356,7 @@ test('adds an attested key in a browser without the newer json helpers', async (
         ),
     ).toBe(false);
 
-    const attempt = await add(page, 'Security key');
+    const attempt = await add(page, 'Security key', user.password);
 
     expect(attempt.sent.format).toBe('packed');
     expect(attempt.sent.certificates).toHaveLength(1);
@@ -376,7 +379,7 @@ test('adds an older u2f key the same way', async ({ page }) => {
     await addVirtualAuthenticator(page, 'u2f');
     const user = await signIn(page);
 
-    const attempt = await add(page, 'Security key');
+    const attempt = await add(page, 'Security key', user.password);
 
     expect(attempt.asked).toBe('direct');
     expect(attempt.sent.format).toBe('fido-u2f');
@@ -402,7 +405,7 @@ test('refuses the same key when the app only trusts another maker', async ({
     await addVirtualAuthenticator(page, 'usb');
     const user = await signIn(page);
 
-    const attempt = await add(page, 'Security key');
+    const attempt = await add(page, 'Security key', user.password);
 
     expect(attempt.asked).toBe('direct');
     expect(attempt.sent.format).toBe('packed');
@@ -429,7 +432,7 @@ test('refuses a key when the browser hands over no attestation', async ({
         await route.fulfill({ response, json: body });
     });
 
-    const attempt = await add(page, 'Security key');
+    const attempt = await add(page, 'Security key', user.password);
 
     expect(attempt.sent.format).toBe('none');
     expect(attempt.sent.certificates).toHaveLength(0);
@@ -441,7 +444,7 @@ test('adds a model that is on the list', async ({ page }) => {
     await addVirtualAuthenticator(page, 'usb');
     const user = await signIn(page);
 
-    const attempt = await add(page, 'Security key');
+    const attempt = await add(page, 'Security key', user.password);
 
     expect(attempt.sent.aaguid).toBe(chromium.aaguid);
     expect(attempt.status).toBe(200);
@@ -463,7 +466,7 @@ test('refuses a model that is not on the list, though the app trusts its maker',
     await addVirtualAuthenticator(page, 'usb');
     const user = await signIn(page);
 
-    const attempt = await add(page, 'Security key');
+    const attempt = await add(page, 'Security key', user.password);
 
     expect(attempt.sent.aaguid).toBe(chromium.aaguid);
     await expectRefused(page, attempt, user);
@@ -476,7 +479,7 @@ test('refuses a u2f key once there is a list, since it has no model to be on it'
     await addVirtualAuthenticator(page, 'u2f');
     const user = await signIn(page);
 
-    const attempt = await add(page, 'Security key');
+    const attempt = await add(page, 'Security key', user.password);
 
     expect(attempt.sent.aaguid).toBe(NO_AAGUID);
     await expectRefused(page, attempt, user);
@@ -491,7 +494,7 @@ test('still adds a passkey, and signs in with it, while security keys need attes
     await addVirtualAuthenticator(page);
     const user = await signIn(page);
 
-    const attempt = await add(page, 'Passkey');
+    const attempt = await add(page, 'Passkey', user.password);
 
     expect(attempt.asked).toBe('none');
     expect(attempt.sent.format).toBe('none');
@@ -515,7 +518,7 @@ test('asks for no attestation once the settings are gone, as the demo ships', as
     await addVirtualAuthenticator(page, 'usb');
     const user = await signIn(page);
 
-    const attempt = await add(page, 'Security key');
+    const attempt = await add(page, 'Security key', user.password);
 
     expect(attempt.asked).toBe('none');
     expect(attempt.sent.format).toBe('none');

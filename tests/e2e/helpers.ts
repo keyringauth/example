@@ -54,12 +54,17 @@ function php(code: string): string {
  * They're made by the factory, so their address is verified: an account
  * that isn't can't sign in at all. Everyone needs a second factor here, so
  * without twoFactor signing in lands on Settings → Security, which asks for
- * one. With it, they have an authenticator app and recovery codes. A name
- * and email of their own are for screenshots, which need the same ones in
- * every run.
+ * one. With it, they have an authenticator app and recovery codes they've
+ * had for a month, so Keyring counts on them ("established"), or with
+ * established false, ones added just now. addedLately
+ * gives them a second authenticator app, "New phone", added just now, which
+ * freezes changes to the others for a week. A name and email of their own
+ * are for screenshots, which need the same ones in every run.
  */
 export function createUser({
     twoFactor = false,
+    established = true,
+    addedLately = false,
     password = 'password',
     name = undefined as string | undefined,
     email = undefined as string | undefined,
@@ -78,9 +83,15 @@ export function createUser({
     let create = `$user = App\\Models\\User::factory()->create(['name' => '${user.name}', 'email' => '${user.email}', 'password' => ${JSON.stringify(password)}]);`;
 
     if (twoFactor) {
+        const since = established ? '->established()' : '';
+
         create +=
-            `Keyring\\Models\\Authenticator::factory()->totp('${user.totpSecret}')->default()->for($user, 'authenticatable')->create();` +
-            `Keyring\\Models\\Authenticator::factory()->recoveryCodes(${JSON.stringify(user.recoveryCodes)})->for($user, 'authenticatable')->create();`;
+            `Keyring\\Models\\Authenticator::factory()->totp('${user.totpSecret}')->default()${since}->for($user, 'authenticatable')->create();` +
+            `Keyring\\Models\\Authenticator::factory()->recoveryCodes(${JSON.stringify(user.recoveryCodes)})${since}->for($user, 'authenticatable')->create();`;
+    }
+
+    if (addedLately) {
+        create += `Keyring\\Models\\Authenticator::factory()->totp()->for($user, 'authenticatable')->create(['name' => 'New phone']);`;
     }
 
     php(create);
@@ -349,18 +360,40 @@ export async function signOut(page: Page): Promise<void> {
 }
 
 /**
+ * Choose a sign-in method from Settings → Security's Add menu. Adding a
+ * first second factor takes the password, which the page asks for first:
+ * pass it for an account with no second factor it has had a while.
+ */
+export async function chooseToAdd(
+    page: Page,
+    label: string | RegExp,
+    password?: string,
+): Promise<void> {
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByRole('menuitem', { name: label }).click();
+
+    if (password !== undefined) {
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toContainText('Enter your password');
+        await dialog.getByLabel('Password').fill(password);
+        await dialog.getByRole('button', { name: 'Continue' }).click();
+    }
+}
+
+/**
  * Add a passkey or security key from Settings → Security. Pass the path a
  * user sent here to add their first method was going to, which they carry
- * on to once the codes are saved.
+ * on to once the codes are saved, and the password for a first second
+ * factor (see chooseToAdd()).
  */
 export async function addKey(
     page: Page,
     label: 'Passkey' | 'Security key',
     continueTo?: string,
+    password?: string,
 ): Promise<void> {
     await page.goto('/settings/security');
-    await page.getByRole('button', { name: 'Add', exact: true }).click();
-    await page.getByRole('menuitem', { name: label }).click();
+    await chooseToAdd(page, label, password);
     await saveRecoveryCodes(page, continueTo);
 }
 

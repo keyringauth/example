@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Support\Frontend;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -16,6 +17,11 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
+
+        // Only APP_URL's host, and a headless frontend's, so no link url()
+        // builds can follow a Host header someone made up. Laravel skips
+        // this check locally and in the PHP tests.
+        $middleware->trustHosts(at: fn () => Frontend::trustedHosts(), subdomains: false);
 
         $middleware->web(append: [
             HandleAppearance::class,

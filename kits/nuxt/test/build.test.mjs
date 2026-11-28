@@ -119,6 +119,10 @@ void describe('the built server', () => {
         assert.match(origin, /^http:\/\/(127\.0\.0\.1|\[::1\]):\d+$/);
     });
 
+    void test('warns as it starts that no proxy is trusted', () => {
+        assert.match(frontend.output(), /FRONTEND_TRUSTED_PROXIES is empty/);
+    });
+
     void test('stops at once without LARAVEL_URL and FRONTEND_URL, whatever NODE_ENV says', async () => {
         const { server, output } = start({ NODE_ENV: 'development' });
         const [code] = await once(server, 'exit');

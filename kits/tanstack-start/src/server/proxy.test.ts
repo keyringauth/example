@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { readOptions } from './config';
+import { readOptions, trustedProxiesWarning } from './config';
 import {
     clientAddress,
     downstreamHeaders,
@@ -621,16 +621,50 @@ describe('settings', () => {
         ).toBe('https://example.com/');
     });
 
-    test('elsewhere they have defaults', () => {
-        const settings = readOptions({});
+    test('so does any NODE_ENV but development and test, unset included', () => {
+        for (const NODE_ENV of [undefined, '', 'staging', 'prod']) {
+            expect(() => readOptions({ NODE_ENV }), NODE_ENV).toThrow(
+                /LARAVEL_URL/,
+            );
+            expect(
+                () =>
+                    readOptions({
+                        NODE_ENV,
+                        LARAVEL_URL: 'http://127.0.0.1:8000',
+                    }),
+                NODE_ENV,
+            ).toThrow(/FRONTEND_URL/);
+        }
+    });
 
-        expect(settings.laravelUrl).toBe('http://127.0.0.1:8000');
-        expect(settings.frontendOrigin).toBeUndefined();
+    test('in development and tests they have defaults', () => {
+        for (const NODE_ENV of ['development', 'test']) {
+            const settings = readOptions({ NODE_ENV });
+
+            expect(settings.laravelUrl).toBe('http://127.0.0.1:8000');
+            expect(settings.frontendOrigin).toBeUndefined();
+        }
     });
 
     test('FRONTEND_URL must be an http or https URL', () => {
         expect(() =>
-            readOptions({ FRONTEND_URL: 'ftp://example.com' }),
+            readOptions({
+                NODE_ENV: 'development',
+                FRONTEND_URL: 'ftp://example.com',
+            }),
         ).toThrow(TypeError);
+    });
+
+    test('warns when no proxy is trusted, since every visitor would share one address', () => {
+        const env = { NODE_ENV: 'development' };
+
+        expect(trustedProxiesWarning(readOptions(env))).toMatch(
+            /FRONTEND_TRUSTED_PROXIES is empty.*rate limits/,
+        );
+        expect(
+            trustedProxiesWarning(
+                readOptions({ ...env, FRONTEND_TRUSTED_PROXIES: '127.0.0.1' }),
+            ),
+        ).toBeUndefined();
     });
 });

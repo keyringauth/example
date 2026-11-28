@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 import { buildForDev } from '../../test/nuxt';
-import { readOptions } from './config';
+import { readOptions, trustedProxiesWarning } from './config';
 import {
     clientAddress,
     downstreamHeaders,
@@ -641,5 +641,16 @@ describe('settings', () => {
         expect(() =>
             readOptions({ FRONTEND_URL: 'ftp://example.com' }),
         ).toThrow(TypeError);
+    });
+
+    test('warns when no proxy is trusted, since every visitor would share one address', () => {
+        expect(trustedProxiesWarning(readOptions({}))).toMatch(
+            /FRONTEND_TRUSTED_PROXIES is empty.*rate limits/,
+        );
+        expect(
+            trustedProxiesWarning(
+                readOptions({ FRONTEND_TRUSTED_PROXIES: '127.0.0.1' }),
+            ),
+        ).toBeUndefined();
     });
 });

@@ -1,12 +1,21 @@
 import handler from '@tanstack/react-start/server-entry';
-import { proxyOptions } from './server/config';
+import {
+    isProduction,
+    proxyOptions,
+    trustedProxiesWarning,
+} from './server/config';
 import { laravelPath, proxyToLaravel } from './server/proxy';
 import { withDocumentHeaders } from './server/security-headers';
 
-// In production, a missing LARAVEL_URL or FRONTEND_URL stops the server as
-// it starts, not on its first request.
-if (process.env.NODE_ENV === 'production') {
-    proxyOptions();
+// In production (any NODE_ENV but development or test), a missing
+// LARAVEL_URL or FRONTEND_URL stops the server as it starts, not on its
+// first request, and an empty FRONTEND_TRUSTED_PROXIES is warned about.
+if (isProduction()) {
+    const warning = trustedProxiesWarning(proxyOptions());
+
+    if (warning) {
+        console.warn(`[keyring] ${warning}`);
+    }
 }
 
 /**

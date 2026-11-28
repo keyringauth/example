@@ -172,6 +172,8 @@ Under `nuxt dev`, Nitro runs the server in a worker behind a proxy of its own, o
 
 A missing `LARAVEL_URL` or `FRONTEND_URL`, or a bad `FRONTEND_TRUSTED_PROXIES`, stops the production server as it starts (`server/plugins/settings.ts`), not on its first request. That's any build, however it's started and whatever `NODE_ENV` says: only `nuxt dev` has the defaults.
 
+The production server warns as it starts when `FRONTEND_TRUSTED_PROXIES` is empty. Behind a reverse proxy on the same host, every request then comes from `127.0.0.1`, so every visitor is that one address to Laravel and they all share Keyring's rate limits. Set it whenever a proxy is in front; the warning is safe to ignore only when browsers connect to `npm start` directly.
+
 Behind nginx on the same machine, say, set `FRONTEND_TRUSTED_PROXIES=127.0.0.1`, and have nginx set `X-Forwarded-For $proxy_add_x_forwarded_for` (the address nginx saw goes on the end, which is the one that counts). Caddy's `reverse_proxy` sets it itself. Without `FRONTEND_URL`, a trusted proxy's `X-Forwarded-Proto` and `X-Forwarded-Host` count too, their rightmost value: set `X-Forwarded-Proto $scheme` and `X-Forwarded-Host $http_host`. Nitro has no cap of its own on a request body, so set one in front too (nginx's `client_max_body_size`), as the proxy only holds 10 MiB.
 
 ## Security headers

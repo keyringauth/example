@@ -2,11 +2,12 @@
 
 namespace Tests\Feature\Headless;
 
+use App\Http\Middleware\TrustHosts;
 use App\Support\Frontend;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Middleware\TrustHosts;
 use Illuminate\Http\Request;
 use Illuminate\Testing\TestResponse;
+use LogicException;
 use Tests\TestCase;
 
 /**
@@ -58,15 +59,55 @@ class TrustHostsTest extends TestCase
         $this->throughTheFrontend('evil.example')->assertBadRequest();
     }
 
-    private function throughTheFrontend(string $host): TestResponse
+    public function test_the_frontends_server_reaching_laravel_by_its_address_is_answered()
     {
-        return $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+        // As a kit's server forwards /backend: to Laravel's own address,
+        // with the browser's host in X-Forwarded-Host.
+        $this->throughTheFrontend('app.example.test', 'http://127.0.0.1:8001')->assertOk();
+        $this->throughTheFrontend('app.example.test', 'http://localhost:8001')->assertOk();
+    }
+
+    public function test_a_made_up_host_passed_on_to_laravels_address_is_refused()
+    {
+        $this->throughTheFrontend('evil.example', 'http://127.0.0.1:8001')->assertBadRequest();
+    }
+
+    public function test_the_forwarded_host_counts_only_from_a_trusted_proxy()
+    {
+        $this->throughTheFrontend('app.example.test', 'http://127.0.0.1:8001', peer: '203.0.113.5')->assertBadRequest();
+    }
+
+    public function test_the_frontends_requests_are_answered_after_others()
+    {
+        // Symfony keeps the trusted hosts in static properties, which
+        // outlive a request under Octane, as they do between these: the
+        // next request's TrustProxies reads the Host header before the
+        // host check runs.
+        $this->getJson('/api/me')->assertOk();
+        $this->throughTheFrontend('app.example.test', 'http://127.0.0.1:8001')->assertOk();
+        $this->throughTheFrontend('evil.example', 'http://127.0.0.1:8001')->assertBadRequest();
+        $this->throughTheFrontend('app.example.test', 'http://127.0.0.1:8001')->assertOk();
+    }
+
+    public function test_a_frontend_url_without_a_host_throws()
+    {
+        config(['app.frontend_url' => 'app.example.test']);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('FRONTEND_URL');
+
+        Frontend::trustedHosts();
+    }
+
+    private function throughTheFrontend(string $host, string $laravel = '', string $peer = '127.0.0.1'): TestResponse
+    {
+        return $this->withServerVariables(['REMOTE_ADDR' => $peer])
             ->withHeaders([
                 'X-Forwarded-For' => '203.0.113.9',
                 'X-Forwarded-Host' => $host,
                 'X-Forwarded-Proto' => 'https',
                 'X-Forwarded-Prefix' => '/backend',
             ])
-            ->getJson('/api/me');
+            ->getJson($laravel.'/api/me');
     }
 }

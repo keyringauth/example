@@ -222,7 +222,7 @@ Passkeys need a secure context. `http://localhost` counts, so open the app as `l
 
 Emails (codes, email change links, security notices) go to `storage/logs/laravel.log`. `composer dev` shows that log as it's written.
 
-On a server, set `APP_ENV=production` and `APP_DEBUG=false`: `.env.example` turns debug on for local work, and with it an error shows its message, file and stack trace to whoever caused it. Laravel only answers for `APP_URL`'s host (and, headless, `FRONTEND_URL`'s): a request with any other `Host` gets a `400`, so no link it builds can follow a made-up one. Laravel skips that check when `APP_ENV` is `local`.
+On a server, set `APP_ENV=production` and `APP_DEBUG=false`: `.env.example` turns debug on for local work, and with it an error shows its message, file and stack trace to whoever caused it. Laravel only answers for `APP_URL`'s host (and, headless, `FRONTEND_URL`'s): a request with any other `Host` gets a `400`, so no link it builds can follow a made-up one. Both have to be full URLs, scheme included: one without a host, such as `example.com`, makes every request fail rather than trusting every host. The health check at `/up` answers at any host, so a load balancer can call it by the server's address. Laravel skips the host check when `APP_ENV` is `local`.
 
 <!-- @monorepo-only:start -->
 

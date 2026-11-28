@@ -2,10 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\TrustHosts;
 use App\Support\Frontend;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Middleware\TrustHosts;
 use Illuminate\Http\Request;
+use LogicException;
 use Tests\TestCase;
 
 /**
@@ -56,5 +57,48 @@ class TrustHostsTest extends TestCase
     {
         $this->get('https://evil.example/login')->assertBadRequest();
         $this->get('https://sub.'.parse_url(config('app.url'), PHP_URL_HOST).'/login')->assertBadRequest();
+    }
+
+    public function test_the_app_still_answers_at_its_own_host_after_refusing_one()
+    {
+        // Symfony keeps the trusted hosts in static properties, which
+        // outlive a request under Octane, as they do between these.
+        $host = parse_url(config('app.url'), PHP_URL_HOST);
+
+        $this->get('https://evil.example/login')->assertBadRequest();
+        $this->get("https://{$host}/login")->assertOk();
+        $this->get('https://evil.example/login')->assertBadRequest();
+    }
+
+    public function test_the_health_check_answers_at_any_host()
+    {
+        // A load balancer calls it by the server's address.
+        $this->get('http://10.0.0.5/up')->assertOk();
+        $this->get('http://10.0.0.5/login')->assertBadRequest();
+    }
+
+    public function test_an_app_url_without_a_host_throws_rather_than_trusting_every_host()
+    {
+        foreach (['', 'example.com', '/'] as $url) {
+            config(['app.url' => $url]);
+
+            try {
+                Frontend::trustedHosts();
+
+                $this->fail("APP_URL={$url} was accepted.");
+            } catch (LogicException $e) {
+                $this->assertStringContainsString('APP_URL', $e->getMessage());
+            }
+        }
+    }
+
+    public function test_a_request_is_refused_when_app_url_has_no_host()
+    {
+        config(['app.url' => 'example.com']);
+
+        $this->withoutExceptionHandling();
+        $this->expectException(LogicException::class);
+
+        $this->get('https://example.com/login');
     }
 }

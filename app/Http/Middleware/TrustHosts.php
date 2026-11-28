@@ -40,8 +40,10 @@ class TrustHosts extends Middleware
         Request::setTrustedHosts(array_filter($this->hosts()));
 
         try {
-            // Checked now, while a made-up host still gets a 400 here,
-            // rather than wherever the host is first read.
+            // Checked now, rather than wherever the host is first read.
+            // Laravel's exception handler answers the exception with a 400,
+            // as it does any of Symfony's RequestExceptionInterface
+            // (prepareException()), which the tests assert.
             try {
                 $request->getHost();
             } catch (SuspiciousOperationException $e) {

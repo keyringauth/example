@@ -304,20 +304,6 @@ jobs:
                   git clone --depth 1 "git@github.com:$REPOSITORY.git" "$target"
                   cd "$target"
 
-                  # Never an older release over a newer one: the tag has to be
-                  # the newest of the repository's release tags, or one of them
-                  # already (a re-run, checked below).
-                  latest=$(git ls-remote --tags --refs origin 'refs/tags/v*' \
-                      | sed 's#^.*refs/tags/##' \
-                      | { grep -E "$semver" || true; } \
-                      | sort -V | tail -n 1)
-
-                  if [ -n "$latest" ] && [ "$latest" != "$TAG" ] &&
-                      [ "$(printf '%s\n%s\n' "$latest" "$TAG" | sort -V | tail -n 1)" != "$TAG" ]; then
-                      echo "::error::$REPOSITORY already has $latest, which is newer than $TAG."
-                      exit 1
-                  fi
-
                   git checkout -B main
                   find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
                   # The export never has a .git, and one in the archive
@@ -336,6 +322,20 @@ jobs:
                       fi
 
                       echo "::error::$TAG is already on $REPOSITORY with different files."
+                      exit 1
+                  fi
+
+                  # Never an older release over a newer one: past a re-run,
+                  # which is checked first, so an older release can be re-run,
+                  # the tag has to be newer than every release tag there.
+                  latest=$(git ls-remote --tags --refs origin 'refs/tags/v*' \
+                      | sed 's#^.*refs/tags/##' \
+                      | { grep -E "$semver" || true; } \
+                      | sort -V | tail -n 1)
+
+                  if [ -n "$latest" ] &&
+                      [ "$(printf '%s\n%s\n' "$latest" "$TAG" | sort -V | tail -n 1)" != "$TAG" ]; then
+                      echo "::error::$REPOSITORY already has $latest, which is newer than $TAG."
                       exit 1
                   fi
 

@@ -43,4 +43,20 @@ describe("the request line's path", () => {
             incomingUrl(request('http://evil.example/backend/x?y=1')).href,
         ).toBe('http://localhost:3765/backend/x?y=1');
     });
+
+    test('an absolute target never names another host by its path either', () => {
+        for (const target of [
+            'http://a//evil.example/backend/x',
+            'http://a/\\evil.example/backend/x',
+            'http://a///evil.example/backend/x',
+        ]) {
+            const url = incomingUrl(request(target));
+
+            expect(url.host, target).toBe('localhost:3765');
+            expect(url.pathname, target).toBe('/evil.example/backend/x');
+            expect(requestPath(request(target)), target).toBe(
+                '/evil.example/backend/x',
+            );
+        }
+    });
 });

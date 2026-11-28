@@ -83,15 +83,16 @@ export function requestPath(event: H3Event): string {
 
 /** The request line's path and query, always as a path on this origin. */
 function pathOf(req: IncomingMessage): string {
-    const target = req.url ?? '/';
+    let target = req.url ?? '/';
 
     // An absolute URL as the target (the form proxies are sent) counts by
-    // its path only.
+    // its path only, which can start with "//" too, as in
+    // http://a//elsewhere/backend/x.
     if (!target.startsWith('/')) {
         try {
             const absolute = new URL(target);
 
-            return absolute.pathname + absolute.search;
+            target = absolute.pathname + absolute.search;
         } catch {
             return '/';
         }

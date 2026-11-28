@@ -16,14 +16,14 @@ import type { H3Event } from 'h3';
  * forwardedFor() reads the Host header itself.
  */
 export function incomingRequest(event: H3Event): Request {
-    const { req, res } = event.node;
+    const { req } = event.node;
     const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
 
     return new Request(incomingUrl(event), {
         method: req.method,
         headers: incomingHeaders(event),
         body: hasBody ? (Readable.toWeb(req) as ReadableStream) : undefined,
-        signal: closedSignal(req, res),
+        signal: requestSignal(event),
         // A streamed body, read as it comes.
         ...(hasBody ? { duplex: 'half' } : {}),
     } as RequestInit);
@@ -104,9 +104,18 @@ function pathOf(req: IncomingMessage): string {
 }
 
 /**
- * Aborted once the browser goes away before the answer is sent, so the
- * call to Laravel stops too.
+ * Aborted once the browser goes away before the answer is sent, so a call
+ * to Laravel for it stops too. One for the request, however many ask.
  */
+export function requestSignal(event: H3Event): AbortSignal {
+    const context = event.context as { closedSignal?: AbortSignal };
+
+    return (context.closedSignal ??= closedSignal(
+        event.node.req,
+        event.node.res,
+    ));
+}
+
 function closedSignal(req: IncomingMessage, res: ServerResponse): AbortSignal {
     const controller = new AbortController();
 

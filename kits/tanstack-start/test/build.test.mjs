@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { connect } from 'node:net';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -84,6 +85,28 @@ after(() => {
     laravel.close();
 });
 
+/**
+ * Send `request` as it is on a socket of its own, and resolve with what
+ * comes back before the server closes it (or `wait` passes).
+ */
+async function raw(request, wait = 30_000) {
+    const { hostname, port } = new URL(origin);
+    const socket = connect(Number(port), hostname.replace(/^\[|\]$/g, ''));
+    let answer = '';
+
+    socket.setEncoding('utf8');
+    socket.on('data', (chunk) => (answer += chunk));
+    socket.on('error', () => {});
+    socket.write(request);
+
+    const timer = setTimeout(() => socket.destroy(), wait);
+
+    await once(socket, 'close');
+    clearTimeout(timer);
+
+    return answer;
+}
+
 /** A request as a browser sends it, by default. */
 async function get(path, headers = { accept: 'text/html' }) {
     asked.length = 0;
@@ -153,5 +176,43 @@ void describe('the built server', () => {
         assert.equal(headers['x-forwarded-host'], 'localhost:3000');
         assert.equal(headers['x-forwarded-proto'], 'http');
         assert.equal(headers['x-forwarded-prefix'], '/backend');
+    });
+
+    void test('refuses a body over 256 KiB with a 413, without calling Laravel', async () => {
+        asked.length = 0;
+
+        const response = await fetch(new URL('/backend/login', origin), {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: new Uint8Array(256 * 1024 + 1),
+        });
+
+        assert.equal(response.status, 413);
+        assert.equal(asked.length, 0);
+    });
+
+    void test('answers a body that stalls with a 408 within 15 seconds, and closes the connection', async () => {
+        asked.length = 0;
+
+        const started = Date.now();
+        const answer = await raw(
+            'POST /backend/login HTTP/1.1\r\n' +
+                'Host: localhost\r\n' +
+                'Content-Type: application/json\r\n' +
+                'Content-Length: 100\r\n\r\n' +
+                '{"email":',
+        );
+
+        assert.match(answer, /^HTTP\/1\.1 408 /);
+        assert.ok(Date.now() - started < 20_000, `${Date.now() - started}ms`);
+        assert.equal(asked.length, 0);
+    });
+
+    void test('closes a connection whose headers never finish, within 15 seconds', async () => {
+        const started = Date.now();
+        const answer = await raw('GET /login HTTP/1.1\r\nHost: localhost\r\n');
+
+        assert.match(answer, /^HTTP\/1\.1 408 /);
+        assert.ok(Date.now() - started < 16_000, `${Date.now() - started}ms`);
     });
 });

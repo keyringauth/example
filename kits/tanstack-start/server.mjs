@@ -24,7 +24,16 @@ serve({
     port: Number(process.env.PORT || 3000),
     // The proxy's own cap (MAX_BODY_BYTES in src/server/proxy.ts) holds
     // without this; this one stops a larger body at the socket.
-    maxRequestBodySize: 10 * 1024 * 1024,
+    maxRequestBodySize: 256 * 1024,
+    // Node's own limits, far shorter than its defaults (5 minutes for a
+    // whole request, 1 for its headers), so a slow client can't hold a
+    // connection open for long. Checked every 5 seconds rather than 30, so
+    // they're kept to. Run a reverse proxy in front too (see the README).
+    node: {
+        requestTimeout: 30_000,
+        headersTimeout: 10_000,
+        connectionsCheckingInterval: 5_000,
+    },
     middleware: [
         staticMiddleware({
             dir: fileURLToPath(new URL('./dist/client', import.meta.url)),

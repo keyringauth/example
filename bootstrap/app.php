@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\IgnoreInvalidForwardedPrefix;
 use App\Http\Middleware\TrustHosts;
 use App\Support\Frontend;
 use Illuminate\Foundation\Application;
@@ -30,7 +31,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // checks is a trusted proxy's X-Forwarded-Host: the frontend's.
         $middleware->trustHosts(at: fn () => Frontend::trustedHosts(), subdomains: false);
         $middleware->replace(LaravelTrustHosts::class, []);
-        $middleware->replace(TrustProxies::class, [TrustProxies::class, TrustHosts::class]);
+        // IgnoreInvalidForwardedPrefix drops an X-Forwarded-Prefix that
+        // isn't a plain path before anything builds a URL with it.
+        $middleware->replace(TrustProxies::class, [TrustProxies::class, IgnoreInvalidForwardedPrefix::class, TrustHosts::class]);
 
         // Keyring's security headers on the app's own pages too, as its own
         // routes have them: no framing (X-Frame-Options: DENY), nosniff, a

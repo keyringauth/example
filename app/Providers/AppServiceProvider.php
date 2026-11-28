@@ -43,12 +43,16 @@ class AppServiceProvider extends ServiceProvider
             // Only the headers a headless frontend's proxy sets (see
             // docs/headless-api.md), not Laravel's default X-Forwarded-Port
             // and AWS ELB header: the port comes with the host, as in
-            // X-Forwarded-Host: localhost:3000.
+            // X-Forwarded-Host: localhost:3000. X-Forwarded-Prefix only in
+            // headless mode, where the frontend's server sends /backend, and
+            // only when it's a plain path (IgnoreInvalidForwardedPrefix): a
+            // load balancer in front of the Inertia app has no prefix to
+            // send, and might pass on whatever the browser sent.
             TrustProxies::withHeaders(
                 Request::HEADER_X_FORWARDED_FOR |
                 Request::HEADER_X_FORWARDED_HOST |
                 Request::HEADER_X_FORWARDED_PROTO |
-                Request::HEADER_X_FORWARDED_PREFIX
+                (Frontend::headless() ? Request::HEADER_X_FORWARDED_PREFIX : 0)
             );
         }
     }

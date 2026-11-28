@@ -194,7 +194,7 @@ The root route loads `GET /api/me` for every page, on the server and in the brow
 
 Pages render on the server, so a form can be sent before React has taken it over. Every form has `method="post"` (`src/forms.test.ts` checks), so one sent that early never puts what was typed, a password included, in the address.
 
-`?redirect=` only ever holds a path on this site, one that starts with a single `/` and has no control characters (`src/lib/local-path.ts`). A `redirect` in Keyring's answers is followed by its path only, under the same rule.
+`?redirect=` only ever holds a path on this site, one that starts with a single `/` and has no control characters (`src/lib/local-path.ts`). It's resolved the way the browser reads it before it's followed, and what's followed is that resolved path, which has to start with a single `/` too, so `/.//elsewhere.example` and `/x/..//elsewhere.example` (both `//elsewhere.example` once resolved) are turned down. A `redirect` in Keyring's answers is followed by its path only, under the same rule.
 
 Signing out (`src/keyring/sign-out.ts`) only leaves the page once `POST /logout` has worked, and forgets the sign-in alerts and the held page kept for the user. When it fails, the reason shows in a toast (or beside the button, on the verify-email pages).
 

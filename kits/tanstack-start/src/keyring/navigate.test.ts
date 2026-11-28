@@ -125,4 +125,21 @@ describe('local paths', () => {
         expect(localPath(42)).toBeUndefined();
         expect(localPath(undefined)).toBeUndefined();
     });
+
+    test('a path that only resolves to another site', () => {
+        expect(localPath('/.//evil.example')).toBeUndefined();
+        expect(localPath('/x/..//evil.example')).toBeUndefined();
+        expect(localPath('/.\\/evil.example')).toBeUndefined();
+        expect(localPath('/./\\evil.example')).toBeUndefined();
+        expect(localPath('/%2e//evil.example')).toBeUndefined();
+        expect(localPath('/.//evil.example\t')).toBeUndefined();
+    });
+
+    test('the path as the browser reads it', () => {
+        expect(localPath('/settings/../dashboard')).toBe('/dashboard');
+        expect(localPath('/./settings/profile?x=1#y')).toBe(
+            '/settings/profile?x=1#y',
+        );
+        expect(localPath('/a\\b')).toBe('/a/b');
+    });
 });

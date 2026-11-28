@@ -221,7 +221,7 @@ Every page starts with `GET /api/me` (`app/middleware/01.me.global.ts`), on the 
 
 Pages render on the server, so a form can be sent before Vue has taken it over. Every form has `method="post"` (`app/forms.test.ts` checks), so one sent that early never puts what was typed, a password included, in the address. Anything typed into a field before then is kept: hydrating a field with `v-model` would empty it, so `app/plugins/typed-before-hydration.client.ts` notes what's typed until the app has hydrated, and gives it back. And a field with `autofocus` only takes the focus as it mounts when nobody's typing in another field, so the rest of a password typed before then doesn't land in the email field.
 
-`?redirect=` only ever holds a path on this site, one that starts with a single `/` and has no control characters (`app/lib/local-path.ts`). A `redirect` in Keyring's answers is followed by its path only, under the same rule.
+`?redirect=` only ever holds a path on this site, one that starts with a single `/` and has no control characters (`app/lib/local-path.ts`). It's resolved the way the browser reads it before it's followed, and what's followed is that resolved path, which has to start with a single `/` too, so `/.//elsewhere.example` and `/x/..//elsewhere.example` (both `//elsewhere.example` once resolved) are turned down. A `redirect` in Keyring's answers is followed by its path only, under the same rule.
 
 Signing out (`app/keyring/sign-out.ts`) only leaves the page once `POST /logout` has worked, and forgets the sign-in alerts and the held page kept for the user. When it fails, the reason shows in a toast (or beside the button, on the verify-email pages).
 

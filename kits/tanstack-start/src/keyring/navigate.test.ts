@@ -105,6 +105,17 @@ describe('where an answer goes', () => {
     test('an answer that names nowhere stays put', () => {
         expect(targetFor(to({}), '/login')).toBeNull();
     });
+
+    test("a page that's only a name objects have stays put", () => {
+        for (const page of [
+            'constructor',
+            '__proto__',
+            'toString',
+            'hasOwnProperty',
+        ]) {
+            expect(targetFor(to({ page }), '/login'), page).toBeNull();
+        }
+    });
 });
 
 describe('local paths', () => {

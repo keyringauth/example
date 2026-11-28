@@ -27,7 +27,10 @@ if (app()->isLocal()) {
     Route::get('emails', fn () => view('demo.email-gallery', ['groups' => $gallery->groups()]))
         ->name('emails.index');
 
-    Route::get('emails/{type}', fn (string $type) => $gallery->sample($type)->render())
+    // The gallery shows each one in an iframe, which the security headers
+    // (X-Frame-Options: DENY) would block, but they keep a page's own.
+    Route::get('emails/{type}', fn (string $type) => response($gallery->sample($type)->render())
+        ->header('X-Frame-Options', 'SAMEORIGIN'))
         ->whereIn('type', $gallery->types())
         ->name('emails.show');
 

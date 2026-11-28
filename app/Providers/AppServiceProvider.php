@@ -37,8 +37,8 @@ class AppServiceProvider extends ServiceProvider
             DevCommands::artisan('serve --tries=0', 'server');
         }
 
-        if ($proxies = config('app.trusted_proxies')) {
-            TrustProxies::at($proxies === '*' ? '*' : explode(',', $proxies));
+        if ($proxies = $this->trustedProxies()) {
+            TrustProxies::at($proxies);
 
             // Only the headers a headless frontend's proxy sets (see
             // docs/headless-api.md), not Laravel's default X-Forwarded-Port
@@ -51,6 +51,29 @@ class AppServiceProvider extends ServiceProvider
                 Request::HEADER_X_FORWARDED_PREFIX
             );
         }
+    }
+
+    /**
+     * TRUSTED_PROXIES as TrustProxies takes it: "*", or the addresses
+     * between its commas, each trimmed, without empty ones. Null when it
+     * names none.
+     *
+     * @return '*'|list<string>|null
+     */
+    protected function trustedProxies(): string|array|null
+    {
+        $proxies = trim((string) config('app.trusted_proxies'));
+
+        if ($proxies === '*') {
+            return '*';
+        }
+
+        $list = array_values(array_filter(
+            array_map(trim(...), explode(',', $proxies)),
+            fn (string $proxy) => $proxy !== '',
+        ));
+
+        return $list === [] ? null : $list;
     }
 
     /**

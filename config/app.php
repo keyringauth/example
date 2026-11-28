@@ -97,7 +97,8 @@ return [
     |
     | A proxy in front of the app, like `tailscale serve` or a load balancer,
     | is only believed about the visitor's address and HTTPS when it's listed
-    | here: comma-separated addresses, or * for any.
+    | here: comma-separated addresses (spaces around them are fine), or *
+    | for any.
     |
     | A headless frontend's server is that proxy, and trusting it is how
     | Laravel learns the browser's address and the frontend's host, scheme
@@ -106,6 +107,8 @@ return [
     | in -Host, as in localhost:3000. Unset or empty, headless mode trusts a
     | proxy on this machine (127.0.0.1 and ::1), so anything on loopback that
     | forwards requests to Laravel is trusted, and Inertia mode trusts none.
+    | That default is for the frontend's server reaching Laravel on the same
+    | host, so keep Laravel's port reachable by it alone, or pin this.
     | The proxy must set X-Forwarded-For itself, never pass on the browser's.
     |
     */

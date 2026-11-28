@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Session } from '@keyringjs/keyring/vue-headless';
-import { KeyRound, ShieldAlert, ShieldCheck } from 'lucide-vue-next';
+import { KeyRound, Lock, ShieldAlert, ShieldCheck } from 'lucide-vue-next';
 import { computed, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import { Alert, AlertDescription, AlertTitle } from '@keyringjs/ui-vue/alert';
@@ -14,6 +14,8 @@ import SignInMethods, {
     type AuthenticatorRow,
 } from '@keyringjs/ui-vue/components/keyring/SignInMethods.vue';
 import { InsetCard, InsetCardBody } from '@keyringjs/ui-vue/inset-card';
+import type { Freeze } from '@keyringjs/ui-vue/keyring/changes';
+import { fullDate } from '@keyringjs/ui-vue/keyring/format';
 import { definePageMeta } from '#imports';
 import { forgetIntended, useNotice } from '~/keyring/notices';
 import { loadPage, usePageProps, usePageTitle } from '~/lib/page';
@@ -23,6 +25,10 @@ import { useFlashed } from '~/lib/router-adapter';
 type Props = {
     authenticators: AuthenticatorRow[];
     enrollable: string[];
+    /** The factors that take the current password to add. */
+    passwordToAdd: string[];
+    /** Why changes to the established sign-in methods are held, or null. */
+    frozen: Freeze | null;
     devices: DeviceRow[];
     sessions: Session[];
     activity: ActivityRow[];
@@ -161,9 +167,21 @@ watch(
         </AlertDescription>
     </Alert>
 
+    <!-- A new sign-in method, or one removed lately, holds changes to the
+         others for a while (Keyring's frozen sign-in methods). -->
+    <Alert v-if="props.frozen">
+        <Lock />
+        <AlertTitle>
+            Some changes are on hold until {{ fullDate(props.frozen.until) }}
+        </AlertTitle>
+        <AlertDescription>{{ props.frozen.message }}</AlertDescription>
+    </Alert>
+
     <SignInMethods
         :authenticators="props.authenticators"
         :enrollable="props.enrollable"
+        :password-to-add="props.passwordToAdd"
+        :frozen="props.frozen"
         :has-second-factor="props.hasSecondFactor"
         :other-sessions="otherSessions"
         :must-change-password="props.mustChangePassword"

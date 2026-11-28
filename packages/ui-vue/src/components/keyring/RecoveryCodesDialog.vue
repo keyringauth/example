@@ -21,7 +21,8 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@keyringjs/ui-vue/dialog';
-import { run } from '@keyringjs/ui-vue/keyring/actions';
+import { report, succeed } from '@keyringjs/ui-vue/keyring/actions';
+import { frozenFrom, type Refused } from '@keyringjs/ui-vue/keyring/changes';
 import { Spinner } from '@keyringjs/ui-vue/spinner';
 
 /**
@@ -33,8 +34,14 @@ const props = withDefaults(
         recovery: Recovery;
         /** Also end the account's other sessions when a new set is saved. */
         signOutOthers?: boolean;
+        /**
+         * Keyring refused to save the new set because the account froze its
+         * sign-in methods since the set was made. That set is spent. A prop
+         * (`@frozen`), so without it the refusal is a toast.
+         */
+        onFrozen?: (refused: Refused) => void;
     }>(),
-    { signOutOthers: false },
+    { signOutOthers: false, onFrozen: undefined },
 );
 
 const emit = defineEmits<{ close: [] }>();
@@ -47,17 +54,26 @@ async function done() {
 
     if (enrollment) {
         saving.value = true;
-        const saved = await run(
-            () =>
-                confirmEnrollment('recovery', enrollment, {
+
+        try {
+            succeed(
+                await confirmEnrollment('recovery', enrollment, {
                     sign_out_others: props.signOutOthers,
                 }),
-            { success: 'New recovery codes saved.', reload: false },
-        );
-        saving.value = false;
+                { success: 'New recovery codes saved.', reload: false },
+            );
+        } catch (error) {
+            const refused = frozenFrom(error);
 
-        if (!saved) {
+            if (refused && props.onFrozen) {
+                props.onFrozen(refused);
+            } else {
+                report(error);
+            }
+
             return;
+        } finally {
+            saving.value = false;
         }
     }
 

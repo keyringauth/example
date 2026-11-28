@@ -3,10 +3,7 @@ import {
     beginEnrollment,
     confirmEnrollment,
     enroll,
-    KeyringRequestError,
     makeDefault,
-    removeAuthenticator,
-    renameAuthenticator,
     supportsWebAuthn,
 } from '@keyringjs/keyring/react';
 import { router } from '@keyringjs/ui-react/adapter';
@@ -20,6 +17,10 @@ import {
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import ChangePassword from '@keyringjs/ui-react/components/keyring/change-password';
+import FrozenChangeDialog from '@keyringjs/ui-react/components/keyring/frozen-change-dialog';
+import PasswordToAddDialog, {
+    type PasswordToAdd,
+} from '@keyringjs/ui-react/components/keyring/password-to-add-dialog';
 import RecoveryCodesDialog from '@keyringjs/ui-react/components/keyring/recovery-codes-dialog';
 import RowIcon from '@keyringjs/ui-react/components/keyring/row-icon';
 import CodeInput from '@keyringjs/ui-react/components/code-input';
@@ -51,17 +52,34 @@ import {
 import { Input } from '@keyringjs/ui-react/input';
 import { Label } from '@keyringjs/ui-react/label';
 import { Spinner } from '@keyringjs/ui-react/spinner';
-import { run } from '@keyringjs/ui-react/keyring/actions';
+import { report, run, succeed } from '@keyringjs/ui-react/keyring/actions';
+import {
+    fieldError,
+    type Freeze,
+    type FrozenChange,
+    frozenFrom,
+    type Proof,
+    removeMethod,
+    renameMethod,
+} from '@keyringjs/ui-react/keyring/changes';
 import { Ago, Details } from '@keyringjs/ui-react/components/keyring/details';
+import {
+    factorName,
+    fullDate,
+    shortDate,
+} from '@keyringjs/ui-react/keyring/format';
 import { sameOriginUrl } from '@keyringjs/ui-react/lib/url';
 
 /**
  * A sign-in method as Keyring's factors present it (name, hint, when it was
- * added and last used), plus whether it's the one asked for first.
+ * added and last used), plus whether it's the one asked for first, and
+ * whether the freeze holds it: one the account has had a while, which
+ * can't be removed, renamed or replaced while sign-in methods are frozen.
  */
 export type AuthenticatorRow = Authenticator & {
     id: string;
     isDefault: boolean;
+    frozen?: boolean;
 };
 
 const factorInfo: Record<
@@ -81,6 +99,17 @@ const factorInfo: Record<
     recovery: { label: 'Recovery codes', icon: ShieldCheck },
 };
 
+/** How a factor reads after "add": "a passkey", "an authenticator app". */
+function withArticle(factor: string): string {
+    if (!(factor in factorInfo)) {
+        return 'this sign-in method';
+    }
+
+    const name = factorName(factor);
+
+    return `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
+}
+
 type Pending = {
     factor: 'totp' | 'email-code';
     enrollment: Record<string, any>;
@@ -96,12 +125,18 @@ export type Recovery = {
 export default function SignInMethods({
     authenticators,
     enrollable,
+    passwordToAdd = [],
+    frozen: freeze = null,
     hasSecondFactor,
     otherSessions,
     mustChangePassword,
 }: {
     authenticators: AuthenticatorRow[];
     enrollable: string[];
+    /** The factors that take the current password to add. */
+    passwordToAdd?: string[];
+    /** Why changes to the established methods are held, and until when. */
+    frozen?: Freeze | null;
     /** Whether there's a second factor recovery codes could back up. */
     hasSecondFactor: boolean;
     /** How many other sessions the account has, to offer signing them out. */
@@ -114,6 +149,8 @@ export default function SignInMethods({
     const [recovery, setRecovery] = useState<Recovery>(null);
     const [busy, setBusy] = useState(false);
     const [signOutOthers, setSignOutOthers] = useState(false);
+    const [askPassword, setAskPassword] = useState<PasswordToAdd>(null);
+    const [frozen, setFrozen] = useState<FrozenChange | null>(null);
     const openedDialog = useRef(false);
     const webauthn = supportsWebAuthn();
     // Inertia keeps the page mounted when its props change, so the hold is
@@ -159,39 +196,78 @@ export default function SignInMethods({
         }
     }
 
-    async function add(factor: string) {
-        openedDialog.current = !['passkey', 'security-key'].includes(factor);
-        setBusy(true);
-
+    /**
+     * Begin adding the factor, and go on to what comes next: the browser's
+     * prompt for a key, the QR code or emailed code, or the new recovery
+     * codes. Throws whatever Keyring refused.
+     */
+    async function start(factor: string, data: Record<string, unknown>) {
         if (factor === 'passkey' || factor === 'security-key') {
             // Runs the browser ceremony; the first extra factor comes with recovery codes.
-            const result = await run(
-                () => enroll(factor, { sign_out_others: alsoSignOut }),
+            const result = succeed(
+                await enroll(factor, { ...data, sign_out_others: alsoSignOut }),
                 { reload: false },
             );
-            showCodesOrReload(result?.recoveryCodes, result?.continue);
+            setAskPassword(null);
+            showCodesOrReload(result.recoveryCodes, result.continue);
         } else if (factor === 'recovery') {
             // New codes only replace the old ones once the user says they saved them.
-            const started = await run(() => beginEnrollment('recovery'), {
-                success: false,
-                reload: false,
+            const started = await beginEnrollment('recovery', data);
+            setRecovery({
+                codes: started.enrollment.codes,
+                enrollment: started.enrollment,
             });
-            setRecovery(
-                started
-                    ? {
-                          codes: started.enrollment.codes,
-                          enrollment: started.enrollment,
-                      }
-                    : null,
-            );
         } else if (factor === 'totp' || factor === 'email-code') {
-            const started = await run(() => beginEnrollment(factor), {
-                success: false,
-                reload: false,
-            });
-            setPending(
-                started ? { factor, enrollment: started.enrollment } : null,
-            );
+            const started = await beginEnrollment(factor, data);
+            setAskPassword(null);
+            setPending({ factor, enrollment: started.enrollment });
+        }
+    }
+
+    /**
+     * Add a factor. A first second factor takes the password, asked for
+     * before beginning when the page says so, or once Keyring says so. New
+     * recovery codes replace the old ones, which Keyring may refuse while
+     * the account is frozen, unless proved with a key it's had a while.
+     */
+    async function add(factor: string, password?: string) {
+        openedDialog.current = !['passkey', 'security-key'].includes(factor);
+
+        if (password === undefined && passwordToAdd.includes(factor)) {
+            openedDialog.current = true;
+            setAskPassword({ factor, label: withArticle(factor) });
+
+            return;
+        }
+
+        const data = password === undefined ? {} : { password };
+        setBusy(true);
+
+        try {
+            await start(factor, data);
+        } catch (error) {
+            const wrongPassword = fieldError(error, 'password');
+            const refused = frozenFrom(error);
+
+            if (wrongPassword !== null) {
+                // Shown on the field once a password was sent: before then
+                // it only says one is needed, which the dialog says too.
+                setAskPassword({
+                    factor,
+                    label: withArticle(factor),
+                    error: password === undefined ? undefined : wrongPassword,
+                });
+            } else if (refused) {
+                setAskPassword(null);
+                setFrozen({
+                    refused,
+                    change: { action: 'replace', target: factor },
+                    retry: (proof) => start(factor, { ...data, proof }),
+                });
+            } else {
+                setAskPassword(null);
+                report(error);
+            }
         }
 
         setBusy(false);
@@ -337,7 +413,9 @@ export default function SignInMethods({
                         key={authenticator.id}
                         authenticator={authenticator}
                         signOutOthers={alsoSignOut}
+                        frozenUntil={freeze?.until ?? null}
                         onRegenerate={() => void add('recovery')}
+                        onFrozen={setFrozen}
                     />
                 ))}
             </InsetCardList>
@@ -366,9 +444,35 @@ export default function SignInMethods({
                 }}
             />
 
+            <PasswordToAddDialog
+                asking={askPassword}
+                processing={busy}
+                onSubmit={(password) => {
+                    if (askPassword) {
+                        void add(askPassword.factor, password);
+                    }
+                }}
+                onCancel={() => setAskPassword(null)}
+            />
+
+            <FrozenChangeDialog
+                frozen={frozen}
+                onClose={() => setFrozen(null)}
+            />
+
             <RecoveryCodesDialog
                 recovery={recovery}
                 signOutOthers={alsoSignOut}
+                onFrozen={(refused) => {
+                    // The codes can't be saved, and the enrollment is spent,
+                    // so a proof begins again with a new set.
+                    setRecovery(null);
+                    setFrozen({
+                        refused,
+                        change: { action: 'replace', target: 'recovery' },
+                        retry: (proof) => start('recovery', { proof }),
+                    });
+                }}
                 onClose={() => {
                     // Only ever a page on this site, whoever gave it.
                     const continueTo = sameOriginUrl(recovery?.continue);
@@ -388,11 +492,17 @@ export default function SignInMethods({
 function AuthenticatorItem({
     authenticator,
     signOutOthers,
+    frozenUntil,
     onRegenerate,
+    onFrozen,
 }: {
     authenticator: AuthenticatorRow;
     signOutOthers: boolean;
+    /** When the freeze ends, if there is one. */
+    frozenUntil: string | null;
     onRegenerate: () => void;
+    /** Keyring refused a change while frozen: say why, and offer a proof. */
+    onFrozen: (frozen: FrozenChange) => void;
 }) {
     const [renaming, setRenaming] = useState(false);
     const [name, setName] = useState(authenticator.name);
@@ -407,35 +517,77 @@ function AuthenticatorItem({
         icon: KeyRound,
     };
     const isRecovery = authenticator.factor === 'recovery';
+    // The freeze holds this one: changing it is refused for now, unless
+    // proved, which the refusal offers.
+    const onHold = authenticator.frozen && frozenUntil && (
+        <>
+            on hold until{' '}
+            <time dateTime={frozenUntil} title={fullDate(frozenUntil)}>
+                {shortDate(frozenUntil)}
+            </time>
+        </>
+    );
 
     // Removing the last second factor needs the password, which must then be
     // long enough on its own. Keyring answers 422 on `password` without one.
+    // While the account is frozen, removing one it has had a while is
+    // refused, unless a proof goes with it.
     async function remove(withPassword?: string) {
-        let needsPassword = false;
-        const removed = await run(
-            () =>
-                removeAuthenticator(authenticator.id, withPassword, {
-                    signOutOthers,
-                }).catch((error: unknown) => {
-                    if (
-                        withPassword === undefined &&
-                        error instanceof KeyringRequestError &&
-                        error.errors.password
-                    ) {
-                        needsPassword = true;
+        const send = (proof?: Proof) =>
+            removeMethod(authenticator.id, {
+                password: withPassword,
+                signOutOthers,
+                proof,
+            });
 
-                        return null;
-                    }
+        try {
+            succeed(await send());
+        } catch (error) {
+            const refused = frozenFrom(error);
 
-                    throw error;
-                }),
-            { reload: false },
-        );
+            if (withPassword === undefined && fieldError(error, 'password')) {
+                setAskPassword(true);
+            } else if (refused) {
+                setAskPassword(false);
+                onFrozen({
+                    refused,
+                    change: { action: 'remove', target: authenticator.id },
+                    retry: async (proof) => {
+                        succeed(await send(proof));
+                    },
+                });
+            } else {
+                report(error);
+            }
+        }
+    }
 
-        if (needsPassword) {
-            setAskPassword(true);
-        } else if (removed) {
-            router.reload();
+    // Renaming one the account has had a while is refused while frozen too.
+    async function rename() {
+        try {
+            succeed(await renameMethod(authenticator.id, name));
+            setRenaming(false);
+        } catch (error) {
+            const refused = frozenFrom(error);
+
+            if (refused) {
+                onFrozen({
+                    refused,
+                    change: {
+                        action: 'rename',
+                        target: authenticator.id,
+                        name,
+                    },
+                    retry: async (proof) => {
+                        succeed(
+                            await renameMethod(authenticator.id, name, proof),
+                        );
+                        setRenaming(false);
+                    },
+                });
+            } else {
+                report(error);
+            }
         }
     }
 
@@ -447,12 +599,9 @@ function AuthenticatorItem({
                 {renaming ? (
                     <form
                         className="flex gap-2"
-                        onSubmit={async (event) => {
+                        onSubmit={(event) => {
                             event.preventDefault();
-                            await run(() =>
-                                renameAuthenticator(authenticator.id, name),
-                            );
-                            setRenaming(false);
+                            void rename();
                         }}
                     >
                         <Input
@@ -479,7 +628,14 @@ function AuthenticatorItem({
                 )}
                 <p className="text-xs text-muted-foreground">
                     {isRecovery ? (
-                        `${authenticator.remaining ?? 0} ${authenticator.remaining === 1 ? 'code' : 'codes'} left${authenticator.replace ? ' · one has been used, so make a new set and save it' : ''}`
+                        <Details
+                            parts={[
+                                `${authenticator.remaining ?? 0} ${authenticator.remaining === 1 ? 'code' : 'codes'} left`,
+                                authenticator.replace &&
+                                    'one has been used, so make a new set and save it',
+                                onHold,
+                            ]}
+                        />
                     ) : (
                         <Details
                             parts={[
@@ -490,6 +646,7 @@ function AuthenticatorItem({
                                     prefix="last used"
                                     at={authenticator.lastUsedAt}
                                 />,
+                                onHold,
                             ]}
                         />
                     )}

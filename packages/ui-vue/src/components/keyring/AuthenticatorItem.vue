@@ -1,12 +1,6 @@
 <script setup lang="ts">
-import { h, ref } from 'vue';
-import {
-    KeyringRequestError,
-    makeDefault,
-    removeAuthenticator,
-    renameAuthenticator,
-} from '@keyringjs/keyring/vue';
-import { router } from '@keyringjs/ui-vue/adapter';
+import { computed, h, ref } from 'vue';
+import { makeDefault } from '@keyringjs/keyring/vue';
 import RowIcon from '@keyringjs/ui-vue/components/keyring/RowIcon.vue';
 import type { AuthenticatorRow } from '@keyringjs/ui-vue/components/keyring/SignInMethods.vue';
 import { Badge } from '@keyringjs/ui-vue/badge';
@@ -26,17 +20,32 @@ import {
     DropdownMenuTrigger,
 } from '@keyringjs/ui-vue/dropdown-menu';
 import { Input } from '@keyringjs/ui-vue/input';
-import { run } from '@keyringjs/ui-vue/keyring/actions';
+import { report, run, succeed } from '@keyringjs/ui-vue/keyring/actions';
+import {
+    fieldError,
+    type FrozenChange,
+    frozenFrom,
+    type Proof,
+    removeMethod,
+    renameMethod,
+} from '@keyringjs/ui-vue/keyring/changes';
 import { Ago, Details } from '@keyringjs/ui-vue/keyring/details';
 import { infoFor } from '@keyringjs/ui-vue/keyring/factor-info';
+import { fullDate, shortDate } from '@keyringjs/ui-vue/keyring/format';
 import { Label } from '@keyringjs/ui-vue/label';
 
 const props = defineProps<{
     authenticator: AuthenticatorRow;
     signOutOthers: boolean;
+    /** When the freeze ends, if there is one. */
+    frozenUntil: string | null;
 }>();
 
-const emit = defineEmits<{ regenerate: [] }>();
+const emit = defineEmits<{
+    regenerate: [];
+    /** Keyring refused a change while frozen: say why, and offer a proof. */
+    frozen: [change: FrozenChange];
+}>();
 
 const renaming = ref(false);
 const name = ref(props.authenticator.name);
@@ -45,46 +54,83 @@ const password = ref('');
 const { label, icon, note } = infoFor(props.authenticator.factor);
 const isRecovery = props.authenticator.factor === 'recovery';
 
+// The freeze holds this one: changing it is refused for now, unless
+// proved, which the refusal offers.
+const onHold = computed(() =>
+    props.authenticator.frozen && props.frozenUntil
+        ? [
+              'on hold until ',
+              h(
+                  'time',
+                  {
+                      datetime: props.frozenUntil,
+                      title: fullDate(props.frozenUntil),
+                  },
+                  shortDate(props.frozenUntil),
+              ),
+          ]
+        : null,
+);
+
 // Removing the last second factor needs the password, which must then be
 // long enough on its own. Keyring answers 422 on `password` without one.
+// While the account is frozen, removing one it has had a while is refused,
+// unless a proof goes with it.
 async function remove(withPassword?: string) {
-    let needsPassword = false;
-    const removed = await run(
-        () =>
-            removeAuthenticator(props.authenticator.id, withPassword, {
-                signOutOthers: props.signOutOthers,
-            }).catch((error: unknown) => {
-                if (
-                    withPassword === undefined &&
-                    error instanceof KeyringRequestError &&
-                    error.errors.password
-                ) {
-                    needsPassword = true;
+    const id = props.authenticator.id;
+    const send = (proof?: Proof) =>
+        removeMethod(id, {
+            password: withPassword,
+            signOutOthers: props.signOutOthers,
+            proof,
+        });
 
-                    return null;
-                }
+    try {
+        succeed(await send());
+    } catch (error) {
+        const refused = frozenFrom(error);
 
-                throw error;
-            }),
-        { reload: false },
-    );
-
-    if (needsPassword) {
-        askPassword.value = true;
-    } else if (removed) {
-        router.reload();
+        if (withPassword === undefined && fieldError(error, 'password')) {
+            askPassword.value = true;
+        } else if (refused) {
+            askPassword.value = false;
+            emit('frozen', {
+                refused,
+                change: { action: 'remove', target: id },
+                retry: async (proof) => {
+                    succeed(await send(proof));
+                },
+            });
+        } else {
+            report(error);
+        }
     }
 }
 
+// Renaming one the account has had a while is refused while frozen too.
 async function rename() {
-    await run(() => renameAuthenticator(props.authenticator.id, name.value));
-    renaming.value = false;
-}
+    const id = props.authenticator.id;
+    const newName = name.value;
 
-function recoveryText(): string {
-    const { remaining, replace } = props.authenticator;
+    try {
+        succeed(await renameMethod(id, newName));
+        renaming.value = false;
+    } catch (error) {
+        const refused = frozenFrom(error);
 
-    return `${remaining ?? 0} ${remaining === 1 ? 'code' : 'codes'} left${replace ? ' · one has been used, so make a new set and save it' : ''}`;
+        if (refused) {
+            emit('frozen', {
+                refused,
+                change: { action: 'rename', target: id, name: newName },
+                retry: async (proof) => {
+                    succeed(await renameMethod(id, newName, proof));
+                    renaming.value = false;
+                },
+            });
+        } else {
+            report(error);
+        }
+    }
 }
 </script>
 
@@ -112,7 +158,15 @@ function recoveryText(): string {
                 </Badge>
             </p>
             <p class="text-xs text-muted-foreground">
-                <template v-if="isRecovery">{{ recoveryText() }}</template>
+                <Details
+                    v-if="isRecovery"
+                    :parts="[
+                        `${authenticator.remaining ?? 0} ${authenticator.remaining === 1 ? 'code' : 'codes'} left`,
+                        authenticator.replace &&
+                            'one has been used, so make a new set and save it',
+                        onHold,
+                    ]"
+                />
                 <Details
                     v-else
                     :parts="[
@@ -123,6 +177,7 @@ function recoveryText(): string {
                             prefix: 'last used',
                             at: authenticator.lastUsedAt,
                         }),
+                        onHold,
                     ]"
                 />
             </p>

@@ -13,7 +13,8 @@ import {
 } from '@keyringjs/ui-react/dialog';
 import { Spinner } from '@keyringjs/ui-react/spinner';
 import { useClipboard } from '@keyringjs/ui-react/hooks/use-clipboard';
-import { run } from '@keyringjs/ui-react/keyring/actions';
+import { report, succeed } from '@keyringjs/ui-react/keyring/actions';
+import { frozenFrom, type Refused } from '@keyringjs/ui-react/keyring/changes';
 
 /**
  * Shows recovery codes once. Fresh codes from "Make new codes" only replace
@@ -22,11 +23,17 @@ import { run } from '@keyringjs/ui-react/keyring/actions';
 export default function RecoveryCodesDialog({
     recovery,
     signOutOthers = false,
+    onFrozen,
     onClose,
 }: {
     recovery: Recovery;
     /** Also end the account's other sessions when a new set is saved. */
     signOutOthers?: boolean;
+    /**
+     * Keyring refused to save the new set because the account froze its
+     * sign-in methods since the set was made. That set is spent.
+     */
+    onFrozen?: (refused: Refused) => void;
     onClose: () => void;
 }) {
     const [, copy] = useClipboard();
@@ -35,17 +42,26 @@ export default function RecoveryCodesDialog({
     async function done() {
         if (recovery?.enrollment) {
             setSaving(true);
-            const saved = await run(
-                () =>
-                    confirmEnrollment('recovery', recovery.enrollment!, {
+
+            try {
+                succeed(
+                    await confirmEnrollment('recovery', recovery.enrollment, {
                         sign_out_others: signOutOthers,
                     }),
-                { success: 'New recovery codes saved.', reload: false },
-            );
-            setSaving(false);
+                    { success: 'New recovery codes saved.', reload: false },
+                );
+            } catch (error) {
+                const refused = frozenFrom(error);
 
-            if (!saved) {
+                if (refused && onFrozen) {
+                    onFrozen(refused);
+                } else {
+                    report(error);
+                }
+
                 return;
+            } finally {
+                setSaving(false);
             }
         }
 

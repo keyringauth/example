@@ -3,11 +3,14 @@ import type { Authenticator } from '@keyringjs/keyring/vue';
 
 /**
  * A sign-in method as Keyring's factors present it (name, hint, when it was
- * added and last used), plus whether it's the one asked for first.
+ * added and last used), plus whether it's the one asked for first, and
+ * whether the freeze holds it: one the account has had a while, which
+ * can't be removed, renamed or replaced while sign-in methods are frozen.
  */
 export type AuthenticatorRow = Authenticator & {
     id: string;
     isDefault: boolean;
+    frozen?: boolean;
 };
 
 /** An authenticator app or email codes, half added. */
@@ -29,6 +32,10 @@ import { router } from '@keyringjs/ui-vue/adapter';
 import AuthenticatorItem from '@keyringjs/ui-vue/components/keyring/AuthenticatorItem.vue';
 import ChangePassword from '@keyringjs/ui-vue/components/keyring/ChangePassword.vue';
 import ConfirmCodeDialog from '@keyringjs/ui-vue/components/keyring/ConfirmCodeDialog.vue';
+import FrozenChangeDialog from '@keyringjs/ui-vue/components/keyring/FrozenChangeDialog.vue';
+import PasswordToAddDialog, {
+    type PasswordToAdd,
+} from '@keyringjs/ui-vue/components/keyring/PasswordToAddDialog.vue';
 import RecoveryCodesDialog, {
     type Recovery,
 } from '@keyringjs/ui-vue/components/keyring/RecoveryCodesDialog.vue';
@@ -49,28 +56,45 @@ import {
     InsetCardList,
     InsetCardTitle,
 } from '@keyringjs/ui-vue/inset-card';
-import { run } from '@keyringjs/ui-vue/keyring/actions';
+import { report, succeed } from '@keyringjs/ui-vue/keyring/actions';
+import {
+    fieldError,
+    type Freeze,
+    type FrozenChange,
+    frozenFrom,
+    type Refused,
+} from '@keyringjs/ui-vue/keyring/changes';
 import { sameOriginUrl } from '@keyringjs/ui-vue/lib/url';
-import { infoFor } from '@keyringjs/ui-vue/keyring/factor-info';
+import { factorInfo, infoFor } from '@keyringjs/ui-vue/keyring/factor-info';
+import { factorName } from '@keyringjs/ui-vue/keyring/format';
 import { Label } from '@keyringjs/ui-vue/label';
 import { Spinner } from '@keyringjs/ui-vue/spinner';
 
-const props = defineProps<{
-    authenticators: AuthenticatorRow[];
-    enrollable: string[];
-    /** Whether there's a second factor recovery codes could back up. */
-    hasSecondFactor: boolean;
-    /** How many other sessions the account has, to offer signing them out. */
-    otherSessions: number;
-    /** Held until the password changes, so its form stays open. */
-    mustChangePassword: boolean;
-}>();
+const props = withDefaults(
+    defineProps<{
+        authenticators: AuthenticatorRow[];
+        enrollable: string[];
+        /** The factors that take the current password to add. */
+        passwordToAdd?: string[];
+        /** Why changes to the established methods are held, and until when. */
+        frozen?: Freeze | null;
+        /** Whether there's a second factor recovery codes could back up. */
+        hasSecondFactor: boolean;
+        /** How many other sessions the account has, to offer signing them out. */
+        otherSessions: number;
+        /** Held until the password changes, so its form stays open. */
+        mustChangePassword: boolean;
+    }>(),
+    { passwordToAdd: () => [], frozen: null },
+);
 
 const pending = ref<Pending>(null);
 const changingPassword = ref(false);
 const recovery = ref<Recovery>(null);
 const busy = ref(false);
 const signOutOthers = ref(false);
+const askPassword = ref<PasswordToAdd>(null);
+const frozenChange = ref<FrozenChange | null>(null);
 let openedDialog = false;
 // Only known in the browser. On the server every factor is listed, which
 // changes nothing: the menu is closed there.
@@ -137,42 +161,114 @@ function closeAutoFocus(event: Event) {
     }
 }
 
-async function add(factor: string) {
-    openedDialog = !['passkey', 'security-key'].includes(factor);
-    busy.value = true;
+/** How a factor reads after "add": "a passkey", "an authenticator app". */
+function withArticle(factor: string): string {
+    if (!(factor in factorInfo)) {
+        return 'this sign-in method';
+    }
 
+    const name = factorName(factor);
+
+    return `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
+}
+
+/**
+ * Begin adding the factor, and go on to what comes next: the browser's
+ * prompt for a key, the QR code or emailed code, or the new recovery
+ * codes. Throws whatever Keyring refused.
+ */
+async function start(factor: string, data: Record<string, unknown>) {
     if (factor === 'passkey' || factor === 'security-key') {
         // Runs the browser ceremony; the first extra factor comes with
         // recovery codes.
-        const result = await run(
-            () => enroll(factor, { sign_out_others: alsoSignOut.value }),
+        const result = succeed(
+            await enroll(factor, {
+                ...data,
+                sign_out_others: alsoSignOut.value,
+            }),
             { reload: false },
         );
-        showCodesOrReload(result?.recoveryCodes, result?.continue);
+        askPassword.value = null;
+        showCodesOrReload(result.recoveryCodes, result.continue);
     } else if (factor === 'recovery') {
         // New codes only replace the old ones once the user says they
         // saved them.
-        const started = await run(() => beginEnrollment('recovery'), {
-            success: false,
-            reload: false,
-        });
-        recovery.value = started
-            ? {
-                  codes: started.enrollment.codes,
-                  enrollment: started.enrollment,
-              }
-            : null;
+        const started = await beginEnrollment('recovery', data);
+        recovery.value = {
+            codes: started.enrollment.codes,
+            enrollment: started.enrollment,
+        };
     } else if (factor === 'totp' || factor === 'email-code') {
-        const started = await run(() => beginEnrollment(factor), {
-            success: false,
-            reload: false,
-        });
-        pending.value = started
-            ? { factor, enrollment: started.enrollment }
-            : null;
+        const started = await beginEnrollment(factor, data);
+        askPassword.value = null;
+        pending.value = { factor, enrollment: started.enrollment };
+    }
+}
+
+/**
+ * Add a factor. A first second factor takes the password, asked for before
+ * beginning when the page says so, or once Keyring says so. New recovery
+ * codes replace the old ones, which Keyring may refuse while the account
+ * is frozen, unless proved with a key it's had a while.
+ */
+async function add(factor: string, password?: string) {
+    openedDialog = !['passkey', 'security-key'].includes(factor);
+
+    if (password === undefined && props.passwordToAdd.includes(factor)) {
+        openedDialog = true;
+        askPassword.value = { factor, label: withArticle(factor) };
+
+        return;
+    }
+
+    const data = password === undefined ? {} : { password };
+    busy.value = true;
+
+    try {
+        await start(factor, data);
+    } catch (error) {
+        const wrongPassword = fieldError(error, 'password');
+        const refused = frozenFrom(error);
+
+        if (wrongPassword !== null) {
+            // Shown on the field once a password was sent: before then it
+            // only says one is needed, which the dialog says too.
+            askPassword.value = {
+                factor,
+                label: withArticle(factor),
+                error: password === undefined ? undefined : wrongPassword,
+            };
+        } else if (refused) {
+            askPassword.value = null;
+            frozenChange.value = {
+                refused,
+                change: { action: 'replace', target: factor },
+                retry: (proof) => start(factor, { ...data, proof }),
+            };
+        } else {
+            askPassword.value = null;
+            report(error);
+        }
     }
 
     busy.value = false;
+}
+
+function submitPassword(password: string) {
+    if (askPassword.value) {
+        void add(askPassword.value.factor, password);
+    }
+}
+
+// The codes can't be saved, and the enrollment is spent, so a proof
+// begins again with a new set.
+function recoveryFrozen(refused: Refused) {
+    recovery.value = null;
+    frozenChange.value = {
+        refused,
+        change: { action: 'replace', target: 'recovery' },
+        retry: (proof) => start('recovery', { proof }),
+    };
 }
 
 function codesConfirmed(codes: string[] | null, continueTo?: string) {
@@ -305,7 +401,9 @@ function closeRecovery() {
                 :key="authenticator.id"
                 :authenticator="authenticator"
                 :sign-out-others="alsoSignOut"
+                :frozen-until="frozen?.until ?? null"
                 @regenerate="add('recovery')"
+                @frozen="(change) => (frozenChange = change)"
             />
         </InsetCardList>
 
@@ -325,9 +423,22 @@ function closeRecovery() {
             @done="codesConfirmed"
         />
 
+        <PasswordToAddDialog
+            :asking="askPassword"
+            :processing="busy"
+            @submit="submitPassword"
+            @cancel="askPassword = null"
+        />
+
+        <FrozenChangeDialog
+            :frozen="frozenChange"
+            @close="frozenChange = null"
+        />
+
         <RecoveryCodesDialog
             :recovery="recovery"
             :sign-out-others="alsoSignOut"
+            @frozen="recoveryFrozen"
             @close="closeRecovery"
         />
     </InsetCard>

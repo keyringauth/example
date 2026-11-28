@@ -178,6 +178,13 @@ void describe('the built server', () => {
         assert.equal(headers['x-forwarded-prefix'], '/backend');
     });
 
+    void test('answers a path no route matches with a 404, without asking Laravel', async () => {
+        const { response } = await get('/wp-login.php');
+
+        assert.equal(response.status, 404);
+        assert.equal(asked.length, 0);
+    });
+
     void test('refuses a body over 256 KiB with a 413, without calling Laravel', async () => {
         asked.length = 0;
 

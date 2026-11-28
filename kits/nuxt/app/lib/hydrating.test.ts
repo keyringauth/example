@@ -28,7 +28,11 @@ type Middleware = (
     from?: RouteLocationNormalized,
 ) => Promise<unknown>;
 
-const to = { fullPath: '/dashboard', name: 'dashboard' } as never;
+const to = {
+    fullPath: '/dashboard',
+    name: 'dashboard',
+    matched: [{ path: '/dashboard' }],
+} as never;
 
 /** The browser taking over a page the server rendered. */
 function takingOver(): void {

@@ -7,7 +7,8 @@ import {
 import { laravelPath, proxyToLaravel } from './server/proxy';
 import { withDocumentHeaders } from './server/security-headers';
 
-// In production (any NODE_ENV but development or test), a missing
+// In production (a built server, or any NODE_ENV but development or test,
+// see isProduction()), a missing
 // LARAVEL_URL or FRONTEND_URL stops the server as it starts, not on its
 // first request, and an empty FRONTEND_TRUSTED_PROXIES is warned about.
 if (isProduction()) {

@@ -80,6 +80,7 @@ npm run check                 # lint and format (Vite+), in frontend/
 npm run types:check
 npm run build
 npm test                      # the proxy, the guards, where answers go, notices
+node --test frontend/test/build.test.mjs  # after the build: how the built server starts and what it sends on
 composer ci:check             # all of those, then Pint, PHPStan and the PHP tests
 ```
 
@@ -104,6 +105,7 @@ The checks, from `kits/tanstack-start`:
 npm run types:check
 npm run build
 npm test                      # this kit's tests, and packages/ui-react's
+node --test test/build.test.mjs  # after the build: how the built server starts and what it sends on
 ```
 
 Lint and format run from the root, with `npm run check`. CI runs all three in the monorepo job, then exports the kit and runs the export's checks (see [The export](#the-export)). The browser tests run against this kit with `npm run test:browser:tanstack` (see the root README's "Browser tests").

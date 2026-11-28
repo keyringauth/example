@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { readOptions, trustedProxiesWarning } from './config';
+import { isProduction, readOptions, trustedProxiesWarning } from './config';
 import {
     clientAddress,
     downstreamHeaders,
@@ -635,6 +635,17 @@ describe('settings', () => {
                 NODE_ENV,
             ).toThrow(/FRONTEND_URL/);
         }
+    });
+
+    test('a built server needs them whatever NODE_ENV says', () => {
+        for (const NODE_ENV of ['development', 'test', undefined]) {
+            expect(isProduction({ NODE_ENV }, true), NODE_ENV).toBe(true);
+            expect(() => readOptions({ NODE_ENV }, true), NODE_ENV).toThrow(
+                /LARAVEL_URL/,
+            );
+        }
+
+        expect(isProduction({ NODE_ENV: 'development' }, false)).toBe(false);
     });
 
     test('in development and tests they have defaults', () => {

@@ -24,8 +24,9 @@ let options: ProxyOptions | undefined;
  *   is the proxy's address to Laravel, and they all share Keyring's rate
  *   limits (trustedProxiesWarning()).
  *
- * Production is any NODE_ENV but `development` and `test`, unset included:
- * the defaults are for `vp dev` and the tests alone.
+ * Production is a built server (`vp build`), whatever NODE_ENV says, and
+ * any NODE_ENV but `development` and `test`, unset included: the defaults
+ * are for `vp dev` and the tests alone.
  */
 export function proxyOptions(
     env: Record<string, string | undefined> = process.env,
@@ -37,8 +38,9 @@ export function proxyOptions(
 
 export function readOptions(
     env: Record<string, string | undefined>,
+    built: boolean = import.meta.env.PROD,
 ): ProxyOptions {
-    const production = isProduction(env);
+    const production = isProduction(env, built);
 
     for (const name of ['LARAVEL_URL', 'FRONTEND_URL']) {
         if (production && !env[name]) {
@@ -56,11 +58,17 @@ export function readOptions(
     };
 }
 
-/** Whether NODE_ENV is anything but `development` or `test`. */
+/**
+ * Whether this is a built server (`built`, Vite's import.meta.env.PROD,
+ * true in a production build), or NODE_ENV is anything but `development`
+ * or `test`. A built server started with NODE_ENV=development is still
+ * one in production.
+ */
 export function isProduction(
     env: Record<string, string | undefined> = process.env,
+    built: boolean = import.meta.env.PROD,
 ): boolean {
-    return env.NODE_ENV !== 'development' && env.NODE_ENV !== 'test';
+    return built || (env.NODE_ENV !== 'development' && env.NODE_ENV !== 'test');
 }
 
 /**

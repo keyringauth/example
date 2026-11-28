@@ -40,6 +40,7 @@ Either way you get a `.env` with an app key and a migrated SQLite database. `php
 - In `.env`: `APP_ENV=production` and `APP_DEBUG=false`. `.env.example` turns debug on for local work, and with it any error page shows the exception's message, file, stack trace and the request to whoever caused it.
 - `APP_URL` as the site's `https://` address, such as `https://example.com`, and `SESSION_SECURE_COOKIE=true`. Passkeys need a secure origin, Keyring builds every emailed link from `APP_URL`, and Laravel only answers for `APP_URL`'s host: a request with any other `Host` gets a `400`, except the health check at `/up`, which a load balancer can call by the server's address. An `APP_URL` without its scheme, such as `example.com`, makes every request fail.
 - `TRUSTED_PROXIES`, when a load balancer or reverse proxy is in front, as its addresses, never `*`: only then is it believed about HTTPS and the visitor's address.
+- A reverse proxy in front of your PHP server, such as nginx, Caddy or a load balancer, whenever it listens on anything but loopback, with caps on request body size, header and idle timeouts, and connections, per client and in all, unless the PHP server sets them itself. `php artisan serve` is for local work only.
 
 ## Security headers
 

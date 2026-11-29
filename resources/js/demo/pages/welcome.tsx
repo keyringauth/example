@@ -28,7 +28,7 @@ type Props = {
     };
 };
 
-const docs = 'https://github.com/keyringphp/keyring/tree/main/docs';
+const docs = 'https://keyringphp.com/docs';
 const repository = 'https://github.com/keyringphp/example';
 
 const tryThis = [

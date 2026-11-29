@@ -7,6 +7,12 @@ import laravel from 'laravel-vite-plugin';
 import { bunny } from 'laravel-vite-plugin/fonts';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
+// Vitest runs Vite as a dev server, which laravel-vite-plugin refuses to start
+// when CI is set, so let it through for the tests only.
+if (process.env.VITEST) {
+    process.env.LARAVEL_BYPASS_ENV_CHECK = '1';
+}
+
 export default defineConfig({
     defaultPackage: '.', // @monorepo-only (dev and build act on the root app)
     plugins: lazyPlugins(() => [

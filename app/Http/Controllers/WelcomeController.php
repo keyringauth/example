@@ -3,15 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Demo\DemoProps; // @monorepo-only
-use Inertia\Inertia;
-use Inertia\Response;
+use App\Http\Responses\PageResponse;
 
 class WelcomeController extends Controller
 {
-    public function __invoke(): Response
+    public function __invoke(): PageResponse
     {
-        $page = Inertia::render('welcome');
-        $page->with('demoAccounts', DemoProps::accounts()); // @monorepo-only
+        $page = new PageResponse('welcome');
+        $page = $page->with('demoAccounts', DemoProps::accounts()); // @monorepo-only
 
         return $page;
     }

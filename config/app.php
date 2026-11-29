@@ -69,6 +69,29 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Frontend
+    |--------------------------------------------------------------------------
+    |
+    | Who builds the pages. "inertia" (the default) is the React app in
+    | resources/js, served by Laravel. "headless" is a frontend Laravel
+    | doesn't serve, such as the TanStack Start or Nuxt kit, on one origin:
+    | its server passes everything under a prefix such as /backend on to
+    | Laravel. Laravel then renders no pages: a page request that isn't JSON
+    | gets a 404, and Keyring sends users to the frontend's own pages. See
+    | docs/headless-api.md.
+    |
+    | "frontend_url" is where the frontend's pages are, which on one origin
+    | is APP_URL itself. Unset or empty, it's APP_URL. It may have a path,
+    | such as https://example.com/app, when the frontend's pages are there.
+    |
+    */
+
+    'frontend' => env('APP_FRONTEND') ?: 'inertia',
+
+    'frontend_url' => rtrim((string) (env('FRONTEND_URL') ?: env('APP_URL', 'http://localhost')), '/'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Trusted Proxies
     |--------------------------------------------------------------------------
     |
@@ -76,9 +99,18 @@ return [
     | is only believed about the visitor's address and HTTPS when it's listed
     | here: comma-separated addresses, or * for any.
     |
+    | A headless frontend's server is that proxy, and trusting it is how
+    | Laravel learns the browser's address and the frontend's host, scheme
+    | and prefix (X-Forwarded-For, -Host, -Proto, -Prefix), which are the only
+    | headers it's believed about (AppServiceProvider): the port has to come
+    | in -Host, as in localhost:3000. Unset or empty, headless mode trusts a
+    | proxy on this machine (127.0.0.1 and ::1), so anything on loopback that
+    | forwards requests to Laravel is trusted, and Inertia mode trusts none.
+    | The proxy must set X-Forwarded-For itself, never pass on the browser's.
+    |
     */
 
-    'trusted_proxies' => env('TRUSTED_PROXIES'),
+    'trusted_proxies' => env('TRUSTED_PROXIES') ?: (env('APP_FRONTEND') === 'headless' ? '127.0.0.1,::1' : null),
 
     /*
     |--------------------------------------------------------------------------

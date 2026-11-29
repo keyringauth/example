@@ -9,6 +9,7 @@ use App\Actions\Keyring\ResetUserPassword;
 use App\Actions\Keyring\UpdateUserPassword;
 use App\Actions\Keyring\ValidateEmailChange;
 use App\Notifications\Keyring as Notifications;
+use App\Support\Frontend;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Contracts\Foundation\Application;
@@ -150,7 +151,16 @@ class KeyringServiceProvider extends ServiceProvider
 
         // Keyring's pages already match the starter kit's names (auth/login,
         // auth/challenge...). Step-up confirmation reuses the challenge page.
+        // In headless mode Laravel renders none of them ('pages' => false in
+        // config/keyring.php): a JSON request gets each page's name and
+        // props, and anything else a 404.
         Keyring::page('confirm', 'auth/challenge');
+
+        // Emailed links open the frontend's pages, at Keyring's paths. On
+        // one origin FRONTEND_URL is APP_URL, where they start anyway.
+        if (Frontend::headless()) {
+            Keyring::linkRootUsing(fn () => config('app.frontend_url'));
+        }
     }
 
     /**

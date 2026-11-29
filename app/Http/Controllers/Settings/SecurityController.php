@@ -3,10 +3,9 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Http\Responses\PageResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Inertia\Inertia;
-use Inertia\Response;
 use Keyring\Contracts\Enrollable;
 use Keyring\Devices\DeviceManager;
 use Keyring\Facades\Keyring;
@@ -25,12 +24,14 @@ class SecurityController extends Controller
      * This is also where Keyring sends people who have something to do
      * first: set up a second factor (keyring.enrollment_url) or choose a new
      * password (keyring.password_change_url). The page says which.
+     *
+     * A headless frontend loads the same props as JSON (PageResponse).
      */
-    public function edit(Request $request, DeviceManager $devices, Sessions $sessions, SessionAssurance $assurance): Response
+    public function edit(Request $request, DeviceManager $devices, Sessions $sessions, SessionAssurance $assurance): PageResponse
     {
         $user = $request->user();
 
-        return Inertia::render('settings/security', [
+        return new PageResponse('settings/security', [
             'authenticators' => $user->keyring->all()
                 ->reject(fn (Authenticator $authenticator) => $authenticator->isVirtual())
                 ->map(fn (Authenticator $authenticator) => [

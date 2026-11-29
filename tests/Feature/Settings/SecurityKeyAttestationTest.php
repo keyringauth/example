@@ -112,14 +112,15 @@ class SecurityKeyAttestationTest extends TestCase
     }
 
     /**
-     * The options the browser gets for a new key.
+     * The options the browser gets for a new key. The account has no
+     * established second factor, so beginning takes its password.
      *
      * @return array<string, mixed>
      */
     private function creationOptions(string $factor): array
     {
         return $this->actingAs($this->user)->withAssurance(Assurance::AAL2)
-            ->postJson(route('keyring.authenticators.store', $factor))
+            ->postJson(route('keyring.authenticators.store', $factor), ['password' => 'password'])
             ->assertOk()
             ->json('enrollment.options');
     }

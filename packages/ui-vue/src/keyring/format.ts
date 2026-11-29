@@ -64,6 +64,13 @@ export function fullDate(iso: string): string {
     return dateTime.format(new Date(iso));
 }
 
+const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+
+/** The day alone, as "Dec 4, 2026". */
+export function shortDate(iso: string): string {
+    return date.format(new Date(iso));
+}
+
 const timeAgo = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 
 /** How long ago, roughly: "5 minutes ago", "yesterday", or "never". */

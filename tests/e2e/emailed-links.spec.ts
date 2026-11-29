@@ -24,7 +24,8 @@ test('confirms an email change from the pages its links open, then undoes it', a
     page,
     browser,
 }) => {
-    const user = createUser({ twoFactor: true });
+    // Added just now, so the current address has to confirm too.
+    const user = createUser({ twoFactor: true, established: false });
     const address = `e2e-${randomUUID()}@keyring.test`;
     await signInWithTwoFactors(page, user);
 

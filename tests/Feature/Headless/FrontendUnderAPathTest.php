@@ -8,7 +8,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Keyring\Enums\Assurance;
 use Keyring\Facades\Keyring;
+use Keyring\Models\Authenticator;
 use Keyring\Models\Device;
+use Keyring\Notifications\RecoveryCodesGenerated;
 use Tests\TestCase;
 
 /**
@@ -93,6 +95,22 @@ class FrontendUnderAPathTest extends TestCase
             $notification->toMail($user)->actionUrl,
             'https://app.example.test/app/reset-password/',
         ));
+    }
+
+    public function test_security_emails_link_to_the_security_page_under_the_path()
+    {
+        Notification::fake();
+        $user = User::factory()->create();
+        $totp = Authenticator::factory()->totp()->established()->for($user, 'authenticatable')->create();
+
+        $this->actingAs($user)->verifiedWith($totp);
+        $this->postJson(route('keyring.authenticators.store', 'recovery'))->assertOk();
+        $this->postJson(route('keyring.authenticators.confirm', 'recovery'))->assertOk();
+
+        $this->assertSame(
+            'https://app.example.test/app/settings/security',
+            Notification::sent($user, RecoveryCodesGenerated::class)->sole()->url,
+        );
     }
 
     /**

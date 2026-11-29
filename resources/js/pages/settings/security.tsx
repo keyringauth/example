@@ -1,6 +1,6 @@
 import type { Session } from '@keyringjs/keyring/react';
 import { Head, usePage } from '@inertiajs/react';
-import { KeyRound, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { KeyRound, Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useEffect } from 'react';
 import { toast } from 'sonner';
 import Activity, {
@@ -14,11 +14,17 @@ import SignedIn from '@keyringjs/ui-react/components/keyring/signed-in';
 import { Alert, AlertDescription, AlertTitle } from '@keyringjs/ui-react/alert';
 import { Badge } from '@keyringjs/ui-react/badge';
 import { InsetCard, InsetCardBody } from '@keyringjs/ui-react/inset-card';
+import type { Freeze } from '@keyringjs/ui-react/keyring/changes';
+import { fullDate } from '@keyringjs/ui-react/keyring/format';
 import { edit } from '@/routes/security';
 
 type Props = {
     authenticators: AuthenticatorRow[];
     enrollable: string[];
+    /** The factors that take the current password to add. */
+    passwordToAdd: string[];
+    /** Why changes to the established sign-in methods are held, or null. */
+    frozen: Freeze | null;
     devices: DeviceRow[];
     sessions: Session[];
     activity: ActivityRow[];
@@ -56,6 +62,8 @@ const noticeStatuses = ['enroll-first', 'change-password'];
 export default function Security({
     authenticators,
     enrollable,
+    passwordToAdd,
+    frozen,
     devices,
     sessions,
     activity,
@@ -135,9 +143,23 @@ export default function Security({
                 </Alert>
             )}
 
+            {/* A new sign-in method, or one removed lately, holds changes
+                to the others for a while (Keyring's frozen sign-in methods). */}
+            {frozen && (
+                <Alert>
+                    <Lock />
+                    <AlertTitle>
+                        Some changes are on hold until {fullDate(frozen.until)}
+                    </AlertTitle>
+                    <AlertDescription>{frozen.message}</AlertDescription>
+                </Alert>
+            )}
+
             <SignInMethods
                 authenticators={authenticators}
                 enrollable={enrollable}
+                passwordToAdd={passwordToAdd}
+                frozen={frozen}
                 hasSecondFactor={hasSecondFactor}
                 otherSessions={
                     sessions.filter((session) => !session.current).length

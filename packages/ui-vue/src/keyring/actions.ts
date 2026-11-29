@@ -20,49 +20,67 @@ import { router } from '@keyringjs/ui-vue/adapter';
  */
 export async function run<T>(
     call: () => Promise<T>,
+    options: { success?: string | false; reload?: boolean } = {},
+): Promise<T | null> {
+    try {
+        return succeed(await call(), options);
+    } catch (error) {
+        report(error);
+
+        return null;
+    }
+}
+
+/**
+ * What run() does with an answer: show its message, or the one given, and
+ * reload the page's data unless told not to. For a call made some other
+ * way, such as again with a proof.
+ */
+export function succeed<T>(
+    result: T,
     {
         success,
         reload = true,
     }: { success?: string | false; reload?: boolean } = {},
-): Promise<T | null> {
-    try {
-        const result = await call();
-        const message =
-            success ?? (result as { message?: string } | null)?.message;
+): T {
+    const message = success ?? (result as { message?: string } | null)?.message;
 
-        if (message) {
-            toast.success(message);
-        }
+    if (message) {
+        toast.success(message);
+    }
 
-        if (reload) {
-            router.reload();
-        }
+    if (reload) {
+        router.reload();
+    }
 
-        return result;
-    } catch (error) {
-        if (error instanceof KeyringRequestError && error.status === 423) {
-            // Laravel's URL for the confirm page, and Keyring's name for it:
-            // Inertia goes to the URL, a headless kit to its own page.
-            const confirm = {
-                url: String(error.data.redirect),
-                method: 'get' as const,
-                page:
-                    typeof error.data.page === 'string'
-                        ? error.data.page
-                        : undefined,
-            };
+    return result;
+}
 
-            router.visit(confirm);
+/**
+ * What run() does with an error: a 423 goes to the confirm page, anything
+ * else becomes a toast, and a closed passkey prompt is no error at all.
+ */
+export function report(error: unknown): void {
+    if (error instanceof KeyringRequestError && error.status === 423) {
+        // Laravel's URL for the confirm page, and Keyring's name for it:
+        // Inertia goes to the URL, a headless kit to its own page.
+        const confirm = {
+            url: String(error.data.redirect),
+            method: 'get' as const,
+            page:
+                typeof error.data.page === 'string'
+                    ? error.data.page
+                    : undefined,
+        };
 
-            return null;
-        }
+        router.visit(confirm);
 
-        if (error instanceof KeyringRequestError) {
-            toast.error(Object.values(error.errors)[0]?.[0] ?? error.message);
-        } else if (!isAbort(error)) {
-            toast.error(errorMessage(error));
-        }
+        return;
+    }
 
-        return null;
+    if (error instanceof KeyringRequestError) {
+        toast.error(Object.values(error.errors)[0]?.[0] ?? error.message);
+    } else if (!isAbort(error)) {
+        toast.error(errorMessage(error));
     }
 }

@@ -8,11 +8,13 @@ use Illuminate\Http\Request;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 use Keyring\Activity\SecurityLog;
 use Keyring\Enums\Assurance;
 use Keyring\Facades\Keyring;
 use Keyring\Models\Authenticator;
+use Keyring\Notifications\RecoveryCodesGenerated;
 use Keyring\Sessions\RegisteredSession;
 use Keyring\Sessions\Sessions;
 use Tests\TestCase;
@@ -159,14 +161,15 @@ class SecurityTest extends TestCase
 
     /**
      * Changing sign-in methods takes the strongest proof the account has.
-     * With a security key that's the key: a password and an authenticator
-     * app's code aren't enough.
+     * With a security key the account has had a while, that's the key: a
+     * password and an authenticator app's code aren't enough. A key added
+     * just now isn't established yet, so it doesn't raise the bar.
      */
     public function test_someone_with_a_security_key_has_to_use_it_to_reach_the_security_page()
     {
         $user = User::factory()->create();
-        $totp = Authenticator::factory()->totp()->default()->for($user, 'authenticatable')->create();
-        $key = Authenticator::factory()->securityKey()->for($user, 'authenticatable')->create(['name' => 'YubiKey']);
+        $totp = Authenticator::factory()->totp()->default()->established()->for($user, 'authenticatable')->create();
+        $key = Authenticator::factory()->securityKey()->established()->for($user, 'authenticatable')->create(['name' => 'YubiKey']);
 
         $this->actingAs($user)->verifiedWith($totp)
             ->get(route('security.edit'))
@@ -187,6 +190,26 @@ class SecurityTest extends TestCase
             ->assertOk();
     }
 
+    /**
+     * The emails about a new sign-in method and new recovery codes link to
+     * the security page, where the owner can remove one they didn't add.
+     */
+    public function test_security_emails_link_to_the_security_page()
+    {
+        Notification::fake();
+        $user = User::factory()->create();
+        $totp = Authenticator::factory()->totp()->established()->for($user, 'authenticatable')->create();
+
+        $this->actingAs($user)->verifiedWith($totp);
+        $this->postJson(route('keyring.authenticators.store', 'recovery'))->assertOk();
+        $this->postJson(route('keyring.authenticators.confirm', 'recovery'))->assertOk();
+
+        $this->assertSame(
+            config('app.url').'/settings/security',
+            Notification::sent($user, RecoveryCodesGenerated::class)->sole()->url,
+        );
+    }
+
     public function test_the_page_says_when_a_second_factor_is_still_needed()
     {
         $user = User::factory()->create();
@@ -201,6 +224,68 @@ class SecurityTest extends TestCase
         $this->actingAs($user->fresh())->withAssurance(Assurance::AAL2)
             ->get(route('security.edit'))
             ->assertInertia(fn (Assert $page) => $page->where('hasSecondFactor', true));
+    }
+
+    /**
+     * Adding a first second factor takes the password, so the page says
+     * which factors will ask for it before the user begins.
+     */
+    public function test_the_page_says_which_factors_take_the_password_to_add()
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->withAssurance(Assurance::AAL1)
+            ->get(route('security.edit'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('passwordToAdd', fn ($factors) => collect($factors)->contains('totp')
+                    && collect($factors)->contains('passkey')
+                    && ! collect($factors)->contains('recovery'))
+                ->where('frozen', null));
+
+        // A second factor from today doesn't count yet: a copy of the
+        // session could have added it.
+        $totp = Authenticator::factory()->totp()->for($user, 'authenticatable')->create();
+
+        $this->actingAs($user->fresh())->withAssurance(Assurance::AAL2)
+            ->get(route('security.edit'))
+            ->assertInertia(fn (Assert $page) => $page->where('passwordToAdd', fn ($factors) => collect($factors)->contains('passkey')));
+
+        $totp->forceFill(['created_at' => now()->subMonth()])->save();
+
+        $this->actingAs($user->fresh())->withAssurance(Assurance::AAL2)
+            ->get(route('security.edit'))
+            ->assertInertia(fn (Assert $page) => $page->where('passwordToAdd', []));
+    }
+
+    /**
+     * A new sign-in method holds changes to the ones the account has had a
+     * while. The page says why and until when, and which ones it holds.
+     */
+    public function test_the_page_says_when_sign_in_changes_are_frozen()
+    {
+        $user = User::factory()->create();
+        $old = Authenticator::factory()->totp()->default()->established()->for($user, 'authenticatable')->create(['name' => 'Old phone']);
+        $codes = Authenticator::factory()->recoveryCodes()->established()->for($user, 'authenticatable')->create();
+
+        $this->actingAs($user)->withAssurance(Assurance::AAL2)
+            ->get(route('security.edit'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('frozen', null)
+                ->where('authenticators', fn ($rows) => collect($rows)->every(fn (array $row) => $row['frozen'] === false)));
+
+        $new = Authenticator::factory()->totp()->for($user, 'authenticatable')->create(['name' => 'New phone']);
+
+        $this->actingAs($user->fresh())->withAssurance(Assurance::AAL2)
+            ->get(route('security.edit'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('frozen.reason', 'new-authenticator')
+                ->where('frozen.until', $new->created_at->addDays(7)->toIso8601String())
+                ->where('frozen.message', fn (string $message) => str_contains($message, 'A sign-in method was added recently.'))
+                ->where('authenticators', fn ($rows) => collect($rows)->mapWithKeys(fn (array $row) => [$row['id'] => $row['frozen']])->sortKeys()->all() === collect([
+                    $old->id => true,
+                    $codes->id => true,
+                    $new->id => false,
+                ])->sortKeys()->all()));
     }
 
     /**

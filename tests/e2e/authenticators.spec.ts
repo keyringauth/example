@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
+    chooseToAdd,
     createUser,
     currentTotp,
     expectAskedForSecondFactor,
@@ -69,11 +70,17 @@ test('adds an authenticator app, renames it, makes new recovery codes and change
     await signInWithPassword(page, user.email, user.password);
     await expectAskedForSecondFactor(page);
 
-    // The QR code, and the secret under it, then a code from the app.
-    await page.getByRole('button', { name: 'Add', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Authenticator app' }).click();
+    // A first second factor takes the password, asked for before anything
+    // else, and a wrong one is said so on the field.
+    await chooseToAdd(page, 'Authenticator app', 'not the password');
 
     const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Enter your password');
+    await expect(dialog.getByText('The password is incorrect.')).toBeVisible();
+    await dialog.getByLabel('Password').fill(user.password);
+    await dialog.getByRole('button', { name: 'Continue' }).click();
+
+    // The QR code, and the secret under it, then a code from the app.
     await expect(dialog).toContainText('Add an authenticator app');
     await expect(dialog.locator('svg').first()).toBeVisible();
     const secret = (await dialog.locator('code').textContent())!.trim();
@@ -127,4 +134,53 @@ test('adds an authenticator app, renames it, makes new recovery codes and change
         page.getByText('Your password has been changed.'),
     ).toBeVisible();
     await expect(page.getByLabel('Current password')).toBeHidden();
+});
+
+test('holds changes to the older sign-in methods while a new one is new', async ({
+    page,
+}) => {
+    const user = createUser({ twoFactor: true, addedLately: true });
+    await signInWithTwoFactors(page, user);
+    await page.goto('/settings/security');
+
+    // The page says so, and which methods it holds: the app and codes the
+    // account has had a while, not the new phone.
+    await expect(
+        page.getByText(/Some changes are on hold until/),
+    ).toBeVisible();
+    await expect(
+        methods(page)
+            .getByRole('listitem')
+            .filter({ hasText: 'on hold until' }),
+    ).toHaveCount(2);
+    const newPhone = methods(page)
+        .getByRole('listitem')
+        .filter({ hasText: 'New phone' });
+    await expect(newPhone).not.toContainText('on hold');
+
+    // Removing the older app is refused, and the refusal says why.
+    await methods(page)
+        .getByRole('listitem')
+        .filter({ hasText: 'on hold until' })
+        .filter({ hasText: 'Authenticator app' })
+        .getByRole('button', { name: 'Manage' })
+        .click();
+    await page.getByRole('menuitem', { name: 'Remove' }).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('This change is on hold');
+    await expect(dialog).toContainText('A sign-in method was added recently.');
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(
+        methods(page)
+            .getByRole('listitem')
+            .filter({ hasText: 'on hold until' }),
+    ).toHaveCount(2);
+
+    // The new one can always go, and with it the hold.
+    await newPhone.getByRole('button', { name: 'Manage' }).click();
+    await page.getByRole('menuitem', { name: 'Remove' }).click();
+    await expect(newPhone).toHaveCount(0);
+    await expect(page.getByText(/Some changes are on hold until/)).toBeHidden();
 });

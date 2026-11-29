@@ -254,7 +254,8 @@ And the dashboard has `demoSettings`:
                 "name": "1Password",
                 "createdAt": "2026-...",
                 "lastUsedAt": null,
-                "isDefault": false
+                "isDefault": false,
+                "frozen": false
             },
             {
                 "factor": "recovery",
@@ -264,10 +265,13 @@ And the dashboard has `demoSettings`:
                 "lastUsedAt": null,
                 "remaining": 10,
                 "replace": false,
-                "isDefault": false
+                "isDefault": false,
+                "frozen": false
             }
         ],
         "enrollable": ["passkey", "security-key", "totp", "recovery"],
+        "passwordToAdd": [],
+        "frozen": null,
         "devices": [
             {
                 "id": "...",
@@ -313,7 +317,7 @@ And the dashboard has `demoSettings`:
 }
 ```
 
-Each authenticator is what its factor's `present()` gives, plus `isDefault`: passkeys and security keys add their own keys, and recovery codes add `remaining` and `replace`. `sessions[].id` is the handle for `DELETE /user/sessions/{id}`, never the session's own ID. `activity[].id` is a ULID string. `activity[].meta` only has `factors`, `name`, `count`, `remaining`, `reason`, `reasons` and `resource`, when the entry has them, and an entry with none of them has `"meta": []`, an empty array rather than `{}`. `enrollable` lists the factors the user can add. `assurance` is `AAL1`, `AAL2` or `AAL3`. Keyring has `GET /user/devices` and `GET /user/sessions` too, for refreshing those lists after a change without reloading the page, but no route lists sign-in methods or activity: reload the page for those.
+Each authenticator is what its factor's `present()` gives, plus `isDefault` and `frozen`: passkeys and security keys add their own keys, and recovery codes add `remaining` and `replace`. `sessions[].id` is the handle for `DELETE /user/sessions/{id}`, never the session's own ID. `activity[].id` is a ULID string. `activity[].meta` only has `factors`, `name`, `count`, `remaining`, `reason`, `reasons` and `resource`, when the entry has them, and an entry with none of them has `"meta": []`, an empty array rather than `{}`. `enrollable` lists the factors the user can add, and `passwordToAdd` the ones of those that take the current password, sent as `password` when beginning: second factors, while the account has a password and no second factor it has had for 7 days (Keyring's [password for a first second factor](https://github.com/keyringphp/keyring/blob/main/docs/authenticators.md#the-password-for-a-first-second-factor)). Ask for it before beginning, and again if beginning answers a `422` on `password`. `frozen` is `null` unless the account's sign-in methods are [frozen](https://github.com/keyringphp/keyring/blob/main/docs/authenticators.md#frozen-sign-in-methods), after a new one was added or one it had a while was removed or replaced. Then it holds the `reason`, `new-authenticator` or `recent-change`, `until`, an ISO 8601 time, and Keyring's `message`, and each authenticator's `frozen` says whether it's one the freeze holds: one the account has had a while, which can't be removed, renamed or, for recovery codes, replaced until then. Keyring refuses those with a `422` on `authenticator` and a `frozen` of its own, whose `skip` lists the factors that can make that change now, sent as `proof` with it. `assurance` is `AAL1`, `AAL2` or `AAL3`. Keyring has `GET /user/devices` and `GET /user/sessions` too, for refreshing those lists after a change without reloading the page, but no route lists sign-in methods or activity: reload the page for those.
 
 <!-- @monorepo-only:start -->
 

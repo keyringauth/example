@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 import { buildForDev } from '../../test/nuxt';
-import { readOptions } from './config';
+import { readOptions, trustedProxiesWarning } from './config';
 import {
     clientAddress,
     downstreamHeaders,
@@ -449,7 +449,7 @@ describe('the proxy', () => {
 
     test('refuses a chunked body over the cap as it reads, without calling Laravel', async () => {
         const { calls, fetcher } = recorder();
-        const chunk = new Uint8Array(1024 * 1024);
+        const chunk = new Uint8Array(16 * 1024);
         let pulled = 0;
         let cancelled = false;
         const total = MAX_BODY_BYTES * 4;
@@ -538,6 +538,102 @@ describe('the proxy', () => {
 
         expect(response.status).toBe(413);
         expect(calls).toHaveLength(0);
+    });
+
+    test('takes a body of a passkey registration with attestation certificates', async () => {
+        const { calls, fetcher } = recorder();
+        const body = new Uint8Array(64 * 1024);
+
+        const response = await proxyToLaravel(
+            new Request('http://localhost:3765/backend/user/passkeys', {
+                method: 'POST',
+                body,
+            }),
+            '127.0.0.1',
+            options({ fetch: fetcher }),
+        );
+
+        expect(response.status).toBe(200);
+        expect((calls[0].init.body as Uint8Array).byteLength).toBe(
+            body.byteLength,
+        );
+    });
+
+    test('answers a 408 when the body stalls, within the deadline, without calling Laravel', async () => {
+        const { calls, fetcher } = recorder();
+        let cancelled = false;
+
+        const body = new ReadableStream<Uint8Array>({
+            start(controller) {
+                // A few bytes, then nothing more, ever.
+                controller.enqueue(new TextEncoder().encode('{"a":'));
+            },
+            cancel() {
+                cancelled = true;
+            },
+        });
+
+        const started = Date.now();
+        const response = await proxyToLaravel(
+            new Request('http://localhost:3765/backend/login', {
+                method: 'POST',
+                headers: { 'content-length': '100' },
+                body,
+                duplex: 'half',
+            } as RequestInit),
+            '127.0.0.1',
+            options({ fetch: fetcher, bodyTimeout: 50 }),
+        );
+
+        expect(response.status).toBe(408);
+        expect(response.headers.get('connection')).toBe('close');
+        expect(Date.now() - started).toBeLessThan(1000);
+        expect(cancelled).toBe(true);
+        expect(calls).toHaveLength(0);
+    });
+
+    test('answers a 504 when Laravel takes too long to answer, and stops waiting', async () => {
+        let signal: AbortSignal | undefined;
+
+        const response = await proxyToLaravel(
+            new Request('http://localhost:3765/backend/api/me'),
+            '127.0.0.1',
+            options({
+                upstreamTimeout: 50,
+                fetch: ((_url: string, init: RequestInit) =>
+                    new Promise((_resolve, reject) => {
+                        signal = init.signal ?? undefined;
+                        signal?.addEventListener('abort', () =>
+                            reject(signal?.reason),
+                        );
+                    })) as typeof fetch,
+            }),
+        );
+
+        expect(response.status).toBe(504);
+        expect(signal?.aborted).toBe(true);
+    });
+
+    test("the deadline only covers Laravel's answer starting, not its body streaming back", async () => {
+        let signal: AbortSignal | null | undefined;
+
+        const response = await proxyToLaravel(
+            new Request('http://localhost:3765/backend/api/me'),
+            '127.0.0.1',
+            options({
+                upstreamTimeout: 20,
+                fetch: (async (_url: string, init: RequestInit) => {
+                    signal = init.signal;
+
+                    return new Response('{}');
+                }) as typeof fetch,
+            }),
+        );
+
+        await new Promise((done) => setTimeout(done, 60));
+
+        expect(response.status).toBe(200);
+        expect(signal?.aborted).toBe(false);
     });
 
     test('refuses a request from an unknown peer with a 500', async () => {
@@ -641,5 +737,16 @@ describe('settings', () => {
         expect(() =>
             readOptions({ FRONTEND_URL: 'ftp://example.com' }),
         ).toThrow(TypeError);
+    });
+
+    test('warns when no proxy is trusted, since every visitor would share one address', () => {
+        expect(trustedProxiesWarning(readOptions({}))).toMatch(
+            /FRONTEND_TRUSTED_PROXIES is empty.*rate limits/,
+        );
+        expect(
+            trustedProxiesWarning(
+                readOptions({ FRONTEND_TRUSTED_PROXIES: '127.0.0.1' }),
+            ),
+        ).toBeUndefined();
     });
 });

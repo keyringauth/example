@@ -37,20 +37,47 @@ class AppServiceProvider extends ServiceProvider
             DevCommands::artisan('serve --tries=0', 'server');
         }
 
-        if ($proxies = config('app.trusted_proxies')) {
-            TrustProxies::at($proxies === '*' ? '*' : explode(',', $proxies));
+        if ($proxies = $this->trustedProxies()) {
+            TrustProxies::at($proxies);
 
             // Only the headers a headless frontend's proxy sets (see
             // docs/headless-api.md), not Laravel's default X-Forwarded-Port
             // and AWS ELB header: the port comes with the host, as in
-            // X-Forwarded-Host: localhost:3000.
+            // X-Forwarded-Host: localhost:3000. X-Forwarded-Prefix only in
+            // headless mode, where the frontend's server sends /backend, and
+            // only when it's a plain path (IgnoreInvalidForwardedPrefix): a
+            // load balancer in front of the Inertia app has no prefix to
+            // send, and might pass on whatever the browser sent.
             TrustProxies::withHeaders(
                 Request::HEADER_X_FORWARDED_FOR |
                 Request::HEADER_X_FORWARDED_HOST |
                 Request::HEADER_X_FORWARDED_PROTO |
-                Request::HEADER_X_FORWARDED_PREFIX
+                (Frontend::headless() ? Request::HEADER_X_FORWARDED_PREFIX : 0)
             );
         }
+    }
+
+    /**
+     * TRUSTED_PROXIES as TrustProxies takes it: "*", or the addresses
+     * between its commas, each trimmed, without empty ones. Null when it
+     * names none.
+     *
+     * @return '*'|list<string>|null
+     */
+    protected function trustedProxies(): string|array|null
+    {
+        $proxies = trim((string) config('app.trusted_proxies'));
+
+        if ($proxies === '*') {
+            return '*';
+        }
+
+        $list = array_values(array_filter(
+            array_map(trim(...), explode(',', $proxies)),
+            fn (string $proxy) => $proxy !== '',
+        ));
+
+        return $list === [] ? null : $list;
     }
 
     /**

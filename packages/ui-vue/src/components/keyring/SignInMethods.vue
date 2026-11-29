@@ -50,6 +50,7 @@ import {
     InsetCardTitle,
 } from '@keyringjs/ui-vue/inset-card';
 import { run } from '@keyringjs/ui-vue/keyring/actions';
+import { sameOriginUrl } from '@keyringjs/ui-vue/lib/url';
 import { infoFor } from '@keyringjs/ui-vue/keyring/factor-info';
 import { Label } from '@keyringjs/ui-vue/label';
 import { Spinner } from '@keyringjs/ui-vue/spinner';
@@ -105,12 +106,15 @@ const offered = computed(() =>
 // method, the page they were going to, and carries on there once the codes
 // are saved, with a full page load. An emailed code gets `continue` too,
 // with no codes, though it isn't a second factor, so visiting it sends
-// them straight back here as a reload would, keeping the toast.
+// them straight back here as a reload would, keeping the toast. Either
+// way, only ever a page on this site, whoever gave it.
 function showCodesOrReload(codes?: string[] | null, continueTo?: string) {
+    const onThisSite = sameOriginUrl(continueTo);
+
     if (codes) {
         recovery.value = { codes, continue: continueTo };
-    } else if (continueTo) {
-        router.visit(continueTo);
+    } else if (onThisSite) {
+        router.visit(onThisSite);
     } else {
         router.reload();
     }
@@ -177,7 +181,8 @@ function codesConfirmed(codes: string[] | null, continueTo?: string) {
 }
 
 function closeRecovery() {
-    const continueTo = recovery.value?.continue;
+    // Only ever a page on this site, whoever gave it.
+    const continueTo = sameOriginUrl(recovery.value?.continue);
     recovery.value = null;
 
     if (continueTo) {

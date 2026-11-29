@@ -34,3 +34,14 @@ composer dev
 Either way you get a `.env` with an app key and a migrated SQLite database. `php artisan db:seed` adds a test user, `test@example.com` with the password `password`, who is asked to add a second factor at their first sign in.
 
 `APP_URL` in `.env` has to be the address you open the app at: Keyring builds the passkey origin and every emailed link from it. `laravel new my-app` sets it (to `http://my-app.test` under Herd or Valet, `http://localhost:8000` otherwise), and `composer create-project` sets `http://localhost:8000`, where `composer dev` serves. After `laravel new .`, or to serve the app anywhere else, set it yourself.
+
+## In production
+
+- In `.env`: `APP_ENV=production` and `APP_DEBUG=false`. `.env.example` turns debug on for local work, and with it any error page shows the exception's message, file, stack trace and the request to whoever caused it.
+- `APP_URL` as the site's `https://` address, such as `https://example.com`, and `SESSION_SECURE_COOKIE=true`. Passkeys need a secure origin, Keyring builds every emailed link from `APP_URL`, and Laravel only answers for `APP_URL`'s host: a request with any other `Host` gets a `400`, except the health check at `/up`, which a load balancer can call by the server's address. An `APP_URL` without its scheme, such as `example.com`, makes every request fail.
+- `TRUSTED_PROXIES`, when a load balancer or reverse proxy is in front, as its addresses, never `*`: only then is it believed about HTTPS and the visitor's address.
+- A reverse proxy in front of your PHP server, such as nginx, Caddy or a load balancer, whenever it listens on anything but loopback, with caps on request body size, header and idle timeouts, and connections, per client and in all, unless the PHP server sets them itself. `php artisan serve` is for local work only.
+
+## Security headers
+
+Every page Laravel sends, the app's own as well as Keyring's, has Keyring's security headers (`AddSecurityHeaders`, added to the `web` group in `bootstrap/app.php`): `X-Frame-Options: DENY`, so no other site can frame a page and line its own button up over one of yours, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` (`no-referrer` on the pages emailed links open), `Cross-Origin-Opener-Policy: same-origin-allow-popups` and `Cache-Control: no-store, private`. That last one keeps signed-in pages out of shared and browser caches, and also out of the browser's back/forward cache, so going back reloads the page rather than showing it as it was. A response that sets its own `X-Frame-Options` (or a `Content-Security-Policy` with `frame-ancestors`) or `Cross-Origin-Opener-Policy` keeps it; to change the others, add your own middleware after it, or take it out of the `web` group.

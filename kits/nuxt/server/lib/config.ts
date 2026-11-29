@@ -19,7 +19,9 @@ let options: ProxyOptions | undefined;
  *   nginx or Caddy, whose X-Forwarded-For (and, without FRONTEND_URL,
  *   X-Forwarded-Proto and X-Forwarded-Host) are believed. Addresses or CIDR
  *   ranges, separated by commas. Empty by default: no forwarded header the
- *   browser sends counts.
+ *   browser sends counts. Behind a proxy, set it: otherwise every visitor
+ *   is the proxy's address to Laravel, and they all share Keyring's rate
+ *   limits (trustedProxiesWarning()).
  *
  * Production is any build `nuxt build` made, however it's started (`npm
  * start`, or .output/server/index.mjs itself), never NODE_ENV, which only
@@ -52,6 +54,28 @@ export function readOptions(
             ? frontendOrigin(env.FRONTEND_URL)
             : undefined,
     };
+}
+
+/**
+ * What to warn about as a production server starts with no
+ * FRONTEND_TRUSTED_PROXIES, or undefined. Behind a reverse proxy on the
+ * same host (nginx, Caddy), every request then comes from 127.0.0.1, so
+ * every visitor is that one address to Laravel, and they all share
+ * Keyring's rate limits.
+ */
+export function trustedProxiesWarning(
+    options: ProxyOptions,
+): string | undefined {
+    if (options.trustedProxies.rules.length > 0) {
+        return undefined;
+    }
+
+    return (
+        'FRONTEND_TRUSTED_PROXIES is empty, so forwarded addresses are ignored. ' +
+        "Behind a reverse proxy, every visitor shows up as the proxy's address " +
+        "and they all share Keyring's rate limits: set it to the proxy's " +
+        'address, such as 127.0.0.1 for one on this host.'
+    );
 }
 
 function frontendOrigin(value: string): URL {

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -48,6 +49,32 @@ class RegistrationTest extends TestCase
         $this->assertFalse($user->hasVerifiedEmail());
 
         Notification::assertSentTo($user, VerifyEmail::class);
+    }
+
+    /**
+     * Laravel's plain `email` rule lets these through, but Symfony Mailer
+     * refuses them, so the verification email would fail after the account
+     * was made.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function addressesMailCantGoTo(): array
+    {
+        return [
+            'a comment' => ['a(comment)@example.com'],
+            'a leading comment' => ['(comment)a@example.com'],
+        ];
+    }
+
+    #[DataProvider('addressesMailCantGoTo')]
+    public function test_an_address_mail_cant_be_sent_to_is_refused(string $email)
+    {
+        Notification::fake();
+
+        $this->register($email)->assertSessionHasErrors('email');
+
+        $this->assertSame(0, User::query()->count());
+        Notification::assertNothingSent();
     }
 
     public function test_the_login_page_shows_the_check_your_email_message()

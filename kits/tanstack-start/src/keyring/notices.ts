@@ -282,8 +282,15 @@ const noAlerts: SignInAlert[] = [];
 let alerts: SignInAlert[] = noAlerts;
 const listeners = new Set<() => void>();
 
-/** Keep a sign in's alerts until the next page shows them. */
+/**
+ * Keep a sign in's alerts until the next page shows them. Browser only: on
+ * the server, this module's state would be every visitor's.
+ */
 export function rememberAlerts(value: unknown): void {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
     alerts = Array.isArray(value) ? (value as SignInAlert[]) : noAlerts;
     listeners.forEach((listener) => listener());
 }

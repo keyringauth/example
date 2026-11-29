@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, test } from 'vite-plus/test';
+import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 import {
     clearAlerts,
     noticeCookie,
@@ -98,6 +98,20 @@ describe('sign-in alerts', () => {
         const second = await mount();
         expect(second.seen.at(-1)).toEqual([]);
         second.unmount();
+    });
+
+    test("are never kept on the server, where they would be every visitor's", async () => {
+        vi.stubGlobal('window', undefined);
+
+        try {
+            rememberAlerts([alert]);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+
+        const page = await mount();
+        expect(page.seen.at(-1)).toEqual([]);
+        page.unmount();
     });
 
     test('are forgotten on sign out', async () => {

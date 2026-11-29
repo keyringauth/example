@@ -1,14 +1,16 @@
 import {
     createRootRoute,
     HeadContent,
+    notFound,
     Outlet,
+    rootRouteId,
     Scripts,
 } from '@tanstack/react-router';
 import { useEffect, type ReactNode } from 'react';
 import { TooltipProvider } from '@keyringjs/ui-react/tooltip';
 import { initializeTheme } from '@keyringjs/ui-react/hooks/use-appearance';
 import { Toaster } from '@/components/toaster';
-import { loadMe } from '@/lib/me';
+import { loadMe, type Me } from '@/lib/me';
 import { RouterAdapter } from '@/lib/router-adapter';
 import { title } from '@/lib/title';
 import styles from '@/styles.css?url';
@@ -28,8 +30,17 @@ const themeScript = `(function () {
 
 export const Route = createRootRoute({
     // Every page, on the server and in the browser, starts with /api/me:
-    // who's signed in, for the layouts and the guards.
-    beforeLoad: async () => ({ me: await loadMe() }),
+    // who's signed in, for the layouts and the guards. A path no route
+    // matches at all (a scanner's /wp-login.php) is a 404 at once, without
+    // a read from Laravel, or a session row with the database driver, for
+    // each one.
+    beforeLoad: async ({ matches }) => {
+        if (matches.every((match) => match.routeId === rootRouteId)) {
+            throw notFound();
+        }
+
+        return { me: await loadMe() };
+    },
     head: ({ match }) => ({
         meta: [
             { charSet: 'utf-8' },
@@ -52,6 +63,16 @@ export const Route = createRootRoute({
 
 function Root() {
     useEffect(() => initializeTheme(), []);
+
+    // Not loaded for a path no route matches (beforeLoad above): that's
+    // only the not-found page, which needs nothing from Laravel.
+    const loaded = Route.useRouteContext({
+        select: (context) => (context as { me?: Me }).me !== undefined,
+    });
+
+    if (!loaded) {
+        return <Outlet />;
+    }
 
     return (
         <RouterAdapter>

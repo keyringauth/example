@@ -32,6 +32,17 @@ export const pages: Record<string, string> = {
     confirm: '/confirm',
 };
 
+/**
+ * The route for one of Keyring's pages, by its name, or undefined: only
+ * `pages`' own names count, never one an object has from its prototype
+ * (`constructor`, `__proto__`), whatever an answer says.
+ */
+export function pagePath(name: string | null | undefined): string | undefined {
+    return typeof name === 'string' && Object.hasOwn(pages, name)
+        ? pages[name]
+        : undefined;
+}
+
 const HOME = '/dashboard';
 
 /** The statuses of the 403s that hold a user on Settings → Security. */
@@ -65,12 +76,14 @@ export function targetFor(to: Destination, here: string): string | null {
         return back ?? HOME;
     }
 
-    if (to.page && pages[to.page]) {
+    const page = pagePath(to.page);
+
+    if (page) {
         const next = comeBackTo(to, here, back);
 
         return next
-            ? `${pages[to.page]}?${new URLSearchParams({ redirect: next })}`
-            : pages[to.page];
+            ? `${page}?${new URLSearchParams({ redirect: next })}`
+            : page;
     }
 
     if (to.redirect) {

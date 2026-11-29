@@ -46,6 +46,7 @@ describe('reading from Laravel while rendering on the server', () => {
 
     afterEach(() => {
         vi.unstubAllGlobals();
+        vi.restoreAllMocks();
     });
 
     test("passes the browser's cookies, browser and language on, and Laravel's cookies back", async () => {
@@ -130,6 +131,87 @@ describe('reading from Laravel while rendering on the server', () => {
         );
 
         expect(cookie(2)).toBe('session=abc');
+    });
+
+    test('gives up on a read Laravel takes too long with, as a 504', async () => {
+        let signal: AbortSignal | null | undefined;
+        const timeout = vi.spyOn(AbortSignal, 'timeout');
+
+        // The real deadline is 10 seconds; this one passes at once.
+        timeout.mockImplementation(() =>
+            AbortSignal.abort(new DOMException('Timed out', 'TimeoutError')),
+        );
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(
+                (_url: string, init: RequestInit) =>
+                    new Promise((_resolve, reject) => {
+                        signal = init.signal;
+
+                        if (signal?.aborted) {
+                            reject(signal.reason);
+                        }
+
+                        signal?.addEventListener('abort', () =>
+                            reject(signal?.reason),
+                        );
+                    }),
+            ),
+        );
+
+        expect(await serverGet(event, '/api/me')).toEqual({
+            ok: false,
+            status: 504,
+            data: { message: 'The backend took too long to answer.' },
+        });
+        expect(timeout).toHaveBeenCalledWith(10_000);
+        expect(signal?.aborted).toBe(true);
+    });
+
+    test("a timeout while reading the answer's body is a 504 too, not an empty page", async () => {
+        const controller = new AbortController();
+
+        vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (_url: string, init: RequestInit) => {
+                const body = new ReadableStream<Uint8Array>({
+                    start(stream) {
+                        stream.enqueue(new TextEncoder().encode('{"a":'));
+                        init.signal?.addEventListener('abort', () =>
+                            stream.error(init.signal?.reason),
+                        );
+                        controller.abort(
+                            new DOMException('Timed out', 'TimeoutError'),
+                        );
+                    },
+                });
+
+                return new Response(body);
+            }),
+        );
+
+        expect((await serverGet(event, '/api/me')).status).toBe(504);
+    });
+
+    test('a read the browser gave up on throws, rather than answering', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(
+                (_url: string, init: RequestInit) =>
+                    new Promise((_resolve, reject) => {
+                        init.signal?.addEventListener('abort', () =>
+                            reject(init.signal?.reason),
+                        );
+                        // The browser goes away before the page is sent.
+                        event.node.res.emit('close');
+                    }),
+            ),
+        );
+
+        await expect(serverGet(event, '/api/me')).rejects.toThrow();
     });
 
     test('an error answer comes back with its status', async () => {

@@ -79,6 +79,8 @@
                 "packages/ui-react/src/types/",
                 "packages/ui-react/src/routes/",
                 "packages/ui-react/src/lib/url.ts",
+                "packages/ui-react/src/lib/url.test.ts",
+                "packages/ui-react/src/components/keyring/sign-in-methods.test.tsx",
                 "packages/ui-react/src/demo/"
             ],
             "unformatted": ["packages/ui-react/src/components/ui/"],

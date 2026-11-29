@@ -11,11 +11,20 @@ export const emailedLinkRoutes = [
     '/devices/*/report',
 ] as const;
 
+/**
+ * The same, matched whatever their case, as Vue Router matches the routes
+ * (and Nuxt the route rules).
+ */
 const emailedLinks = emailedLinkRoutes.map(
-    (route) => new RegExp(`^${route.replaceAll('*', '[^/]+')}$`),
+    (route) => new RegExp(`^${route.replaceAll('*', '[^/]+')}$`, 'i'),
 );
 
-/** Whether a path (without its query) is a page an emailed link opens. */
+/**
+ * Whether a path (without its query) is a page an emailed link opens, with
+ * or without a trailing slash, which the router opens the page with too.
+ */
 export function isEmailedLink(pathname: string): boolean {
-    return emailedLinks.some((pattern) => pattern.test(pathname));
+    const path = pathname.replace(/\/+$/, '');
+
+    return emailedLinks.some((pattern) => pattern.test(path));
 }

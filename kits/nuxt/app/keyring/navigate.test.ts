@@ -105,6 +105,17 @@ describe('where an answer goes', () => {
     test('an answer that names nowhere stays put', () => {
         expect(targetFor(to({}), '/login')).toBeNull();
     });
+
+    test("a page that's only a name objects have stays put", () => {
+        for (const page of [
+            'constructor',
+            '__proto__',
+            'toString',
+            'hasOwnProperty',
+        ]) {
+            expect(targetFor(to({ page }), '/login'), page).toBeNull();
+        }
+    });
 });
 
 describe('local paths', () => {
@@ -124,5 +135,22 @@ describe('local paths', () => {
         expect(localPath('dashboard')).toBeUndefined();
         expect(localPath(42)).toBeUndefined();
         expect(localPath(undefined)).toBeUndefined();
+    });
+
+    test('a path that only resolves to another site', () => {
+        expect(localPath('/.//evil.example')).toBeUndefined();
+        expect(localPath('/x/..//evil.example')).toBeUndefined();
+        expect(localPath('/.\\/evil.example')).toBeUndefined();
+        expect(localPath('/./\\evil.example')).toBeUndefined();
+        expect(localPath('/%2e//evil.example')).toBeUndefined();
+        expect(localPath('/.//evil.example\t')).toBeUndefined();
+    });
+
+    test('the path as the browser reads it', () => {
+        expect(localPath('/settings/../dashboard')).toBe('/dashboard');
+        expect(localPath('/./settings/profile?x=1#y')).toBe(
+            '/settings/profile?x=1#y',
+        );
+        expect(localPath('/a\\b')).toBe('/a/b');
     });
 });

@@ -53,6 +53,7 @@ import { Label } from '@keyringjs/ui-react/label';
 import { Spinner } from '@keyringjs/ui-react/spinner';
 import { run } from '@keyringjs/ui-react/keyring/actions';
 import { Ago, Details } from '@keyringjs/ui-react/components/keyring/details';
+import { sameOriginUrl } from '@keyringjs/ui-react/lib/url';
 
 /**
  * A sign-in method as Keyring's factors present it (name, hint, when it was
@@ -134,12 +135,15 @@ export default function SignInMethods({
     // saved, with a full page load, since that page may not be an Inertia
     // one. An emailed code gets `continue` too, with no codes, though it
     // isn't a second factor, so visiting it sends them straight back here
-    // as a reload would, keeping the toast.
+    // as a reload would, keeping the toast. Either way, only ever a page on
+    // this site, whoever gave it.
     function showCodesOrReload(codes?: string[] | null, continueTo?: string) {
+        const onThisSite = sameOriginUrl(continueTo);
+
         if (codes) {
             setRecovery({ codes, continue: continueTo });
-        } else if (continueTo) {
-            router.visit(continueTo);
+        } else if (onThisSite) {
+            router.visit(onThisSite);
         } else {
             router.reload();
         }
@@ -366,7 +370,8 @@ export default function SignInMethods({
                 recovery={recovery}
                 signOutOthers={alsoSignOut}
                 onClose={() => {
-                    const continueTo = recovery?.continue;
+                    // Only ever a page on this site, whoever gave it.
+                    const continueTo = sameOriginUrl(recovery?.continue);
                     setRecovery(null);
 
                     if (continueTo) {
@@ -626,7 +631,10 @@ function ConfirmCodeDialog({
                     <div className="grid justify-items-center gap-3">
                         <div
                             className="rounded-lg bg-white p-3 shadow-raised"
-                            // The QR code is an SVG string Keyring renders on the server.
+                            // The QR code is an SVG string Keyring builds on the
+                            // server with BaconQrCode, which writes only its own
+                            // path markup from the otpauth URI, so it's safe to
+                            // render as it is: nothing a user typed goes in raw.
                             dangerouslySetInnerHTML={{
                                 __html: pending.enrollment.qr,
                             }}

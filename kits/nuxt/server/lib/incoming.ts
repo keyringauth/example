@@ -16,14 +16,14 @@ import type { H3Event } from 'h3';
  * forwardedFor() reads the Host header itself.
  */
 export function incomingRequest(event: H3Event): Request {
-    const { req, res } = event.node;
+    const { req } = event.node;
     const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
 
     return new Request(incomingUrl(event), {
         method: req.method,
         headers: incomingHeaders(event),
         body: hasBody ? (Readable.toWeb(req) as ReadableStream) : undefined,
-        signal: closedSignal(req, res),
+        signal: requestSignal(event),
         // A streamed body, read as it comes.
         ...(hasBody ? { duplex: 'half' } : {}),
     } as RequestInit);
@@ -83,28 +83,39 @@ export function requestPath(event: H3Event): string {
 
 /** The request line's path and query, always as a path on this origin. */
 function pathOf(req: IncomingMessage): string {
-    const target = req.url ?? '/';
+    let target = req.url ?? '/';
 
     // An absolute URL as the target (the form proxies are sent) counts by
-    // its path only.
+    // its path only, which can start with "//" too, as in
+    // http://a//elsewhere/backend/x.
     if (!target.startsWith('/')) {
         try {
             const absolute = new URL(target);
 
-            return absolute.pathname + absolute.search;
+            target = absolute.pathname + absolute.search;
         } catch {
             return '/';
         }
     }
 
-    // "//elsewhere" would otherwise be read as a host.
-    return target.replace(/^\/{2,}/, '/');
+    // "//elsewhere" would otherwise be read as a host, and so would
+    // "/\elsewhere": a URL parser reads a backslash as a slash.
+    return target.replace(/^[/\\]{2,}/, '/');
 }
 
 /**
- * Aborted once the browser goes away before the answer is sent, so the
- * call to Laravel stops too.
+ * Aborted once the browser goes away before the answer is sent, so a call
+ * to Laravel for it stops too. One for the request, however many ask.
  */
+export function requestSignal(event: H3Event): AbortSignal {
+    const context = event.context as { closedSignal?: AbortSignal };
+
+    return (context.closedSignal ??= closedSignal(
+        event.node.req,
+        event.node.res,
+    ));
+}
+
 function closedSignal(req: IncomingMessage, res: ServerResponse): AbortSignal {
     const controller = new AbortController();
 

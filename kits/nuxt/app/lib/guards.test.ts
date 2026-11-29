@@ -118,4 +118,20 @@ describe('pages for guests', () => {
             await guard(guest, me(true), '/login?redirect=%2F%2Fevil.example'),
         ).toBe('/dashboard');
     });
+
+    test('never to a ?redirect= that resolves to another site', async () => {
+        for (const redirect of [
+            '/.//evil.example',
+            '/x/..//evil.example',
+            '/.\\/evil.example',
+        ]) {
+            expect(
+                await guard(
+                    guest,
+                    me(true),
+                    `/login?${new URLSearchParams({ redirect })}`,
+                ),
+            ).toBe('/dashboard');
+        }
+    });
 });

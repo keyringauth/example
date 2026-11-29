@@ -49,7 +49,14 @@ class EmailGalleryTest extends TestCase
             ->assertSeeInOrder(EmailGallery::GROUPS)
             ->assertSee('data-email="new_device"', false);
 
-        $this->get('/emails/new_device')->assertOk()->assertSee('<!DOCTYPE html>', false);
+        $this->get('/emails')->assertHeader('X-Frame-Options', 'DENY');
+
+        // The gallery's iframes show them, from the same site only.
+        $this->get('/emails/new_device')
+            ->assertOk()
+            ->assertSee('<!DOCTYPE html>', false)
+            ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
 
         $this->get('/emails/new_device/text')
             ->assertOk()

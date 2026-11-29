@@ -14,6 +14,12 @@ vi.mock('~/keyring/notices', () => ({ forgetIntended }));
 const { loadMe, useMe } = await import('./me');
 const { default: meMiddleware } = await import('~/middleware/01.me.global');
 
+type Middleware = (to: { matched: unknown[] }) => Promise<unknown>;
+
+/** A visit to a page, or to a path no page matches. */
+const page = { matched: [{ path: '/dashboard' }] };
+const unmatched = { matched: [] };
+
 const guest = {
     name: 'App',
     auth: { user: null },
@@ -82,9 +88,16 @@ describe("every page's /api/me", () => {
     test('is loaded for the page', async () => {
         answers.push({ ok: true, status: 200, data: guest });
 
-        await (meMiddleware as () => Promise<unknown>)();
+        await (meMiddleware as unknown as Middleware)(page);
 
         expect(useMe().value).toEqual({ shared: guest, signedOut: null });
+    });
+
+    test('is never asked for on a path no page matches', async () => {
+        await (meMiddleware as unknown as Middleware)(unmatched);
+
+        expect(answers).toEqual([]);
+        expect(useMe().value).toBeNull();
     });
 
     // Nuxt only shows its error page in the browser for a fatal error: any
@@ -97,7 +110,7 @@ describe("every page's /api/me", () => {
         });
 
         await expect(
-            (meMiddleware as () => Promise<unknown>)(),
+            (meMiddleware as unknown as Middleware)(page),
         ).rejects.toMatchObject({
             statusCode: 503,
             statusMessage: 'Service Unavailable',

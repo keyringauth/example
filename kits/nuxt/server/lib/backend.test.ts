@@ -173,13 +173,13 @@ describe('the proxy, in Nitro', () => {
         expect(seen.map((request) => request.url)).toEqual(['/redirect']);
     });
 
-    test('refuses a body over 10 MiB as it streams in, chunked, without calling Laravel', async () => {
+    test('refuses a body over 256 KiB as it streams in, chunked, without calling Laravel', async () => {
         seen.length = 0;
 
         const answer = await send('/backend/user/password', {
             method: 'PUT',
             headers: { 'transfer-encoding': 'chunked' },
-            body: Buffer.alloc(10 * 1024 * 1024 + 1),
+            body: Buffer.alloc(256 * 1024 + 1),
         });
 
         expect(answer.status).toBe(413);

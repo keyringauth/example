@@ -90,7 +90,12 @@ function onOpenChange(open: boolean) {
                 v-if="isTotp && pending"
                 class="grid justify-items-center gap-3"
             >
-                <!-- The QR code is an SVG string Keyring renders on the server. -->
+                <!--
+                    The QR code is an SVG string Keyring builds on the server
+                    with BaconQrCode, which writes only its own path markup
+                    from the otpauth URI, so it's safe to render as it is:
+                    nothing a user typed goes in raw.
+                -->
                 <div
                     class="rounded-lg bg-white p-3 shadow-raised"
                     v-html="pending.enrollment.qr"

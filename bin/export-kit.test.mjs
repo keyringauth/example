@@ -6,12 +6,14 @@ import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import {
     applyEnv,
+    checkRelativePath,
     ExportError,
     exportKit,
     lockFrontend,
     mergePatch,
     rewriteImports,
     stripMonorepoOnly,
+    unreleasableLockEntries,
     workspaceLock,
 } from './export-kit.mjs';
 
@@ -240,6 +242,124 @@ void describe('workspaceLock', () => {
                 'node_modules/clsx': { version: '2.0.0' },
             },
         });
+    });
+});
+
+void describe('checkRelativePath', () => {
+    void test('takes a relative path, a directory included', () => {
+        assert.equal(checkRelativePath('frontend/', 'to'), 'frontend/');
+        assert.equal(
+            checkRelativePath('resources/js/app.ts', 'to'),
+            'resources/js/app.ts',
+        );
+        assert.equal(
+            checkRelativePath('.github-like/x', 'to'),
+            '.github-like/x',
+        );
+    });
+
+    void test('refuses absolute paths, .. and .git', () => {
+        for (const [value, message] of [
+            ['/etc/passwd', /has to be relative/],
+            ['\\\\server\\share', /has to be relative/],
+            ['C:\\Windows', /has to be relative/],
+            ['c:/x', /has to be relative/],
+            ['../outside', /can't have a \.\./],
+            ['frontend/../../outside', /can't have a \.\./],
+            ['frontend\\..\\..\\outside', /can't have a \.\./],
+            ['.git/hooks/pre-commit', /can't be in \.git/],
+            ['.git/', /can't be in \.git/],
+            ['frontend/.GIT/config', /can't be in \.git/],
+            ['', /has to be a path/],
+            [undefined, /has to be a path/],
+        ]) {
+            assert.throws(
+                () => checkRelativePath(value, 'copy[0].to'),
+                (error) =>
+                    error instanceof ExportError &&
+                    error.message.startsWith('copy[0].to') &&
+                    message.test(error.message),
+                String(value),
+            );
+        }
+    });
+});
+
+void describe('unreleasableLockEntries', () => {
+    const integrity =
+        'sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==';
+
+    void test('takes packages from a registry with their integrity', () => {
+        assert.deepEqual(
+            unreleasableLockEntries({
+                packages: {
+                    '': { name: 'app' },
+                    'node_modules/clsx': {
+                        version: '2.1.1',
+                        resolved:
+                            'https://registry.npmjs.org/clsx/-/clsx-2.1.1.tgz',
+                        integrity,
+                    },
+                    'node_modules/x/node_modules/bundled': {
+                        version: '1.0.0',
+                        inBundle: true,
+                    },
+                },
+            }),
+            [],
+        );
+    });
+
+    void test('refuses a registry package without its integrity, a link, a file: package and a git one', () => {
+        const problems = unreleasableLockEntries({
+            packages: {
+                '': { name: 'app' },
+                'node_modules/@keyringjs/keyring': {
+                    version: '0.2.0',
+                    resolved:
+                        'https://registry.npmjs.org/@keyringjs/keyring/-/keyring-0.2.0.tgz',
+                },
+                'node_modules/@keyringjs/linked': {
+                    resolved: '../keyring/js',
+                    link: true,
+                },
+                'node_modules/local': {
+                    version: '1.0.0',
+                    resolved: 'file:../local-1.0.0.tgz',
+                    integrity,
+                },
+                'node_modules/elsewhere': {
+                    version: '1.0.0',
+                    resolved: '../elsewhere',
+                },
+                'node_modules/nowhere': { version: '1.0.0' },
+                'node_modules/from-git': {
+                    version: '1.0.0',
+                    resolved:
+                        'git+ssh://git@github.com/example/from-git.git#0123456789abcdef0123456789abcdef01234567',
+                },
+                'node_modules/from-git-protocol': {
+                    version: '1.0.0',
+                    resolved: 'git://github.com/example/old.git#abc',
+                },
+            },
+            dependencies: {
+                'v1-git': {
+                    version: 'git+https://github.com/example/v1.git#abc',
+                },
+            },
+        });
+
+        assert.deepEqual(problems, [
+            'node_modules/@keyringjs/keyring (no integrity for https://registry.npmjs.org/@keyringjs/keyring/-/keyring-0.2.0.tgz)',
+            'node_modules/@keyringjs/linked (a link to ../keyring/js)',
+            'node_modules/local (a local file: package)',
+            'node_modules/elsewhere (resolved to a local path, ../elsewhere)',
+            'node_modules/nowhere (not resolved from anywhere)',
+            'node_modules/from-git (a git dependency, git+ssh://git@github.com/example/from-git.git#0123456789abcdef0123456789abcdef01234567)',
+            'node_modules/from-git-protocol (a git dependency, git://github.com/example/old.git#abc)',
+            'v1-git (a git dependency, git+https://github.com/example/v1.git#abc)',
+        ]);
     });
 });
 
@@ -575,7 +695,7 @@ void describe('exportKit', () => {
             fs.readFileSync(path.join(root, 'kits/demo/kit.json'), 'utf8'),
         );
         write('kits/demo/kit.json', { ...manifest, forbid: ['Demo'] });
-        // Nothing in the text, and a binary file is only checked by its path.
+        // Nothing in the text or the bytes, only the paths.
         write('resources/js/DemoBanner.tsx', 'export {};\n');
         fs.writeFileSync(
             path.join(root, 'Demo.png'),
@@ -609,6 +729,271 @@ void describe('exportKit', () => {
             fs.rmSync(path.join(root, 'resources/js/DemoBanner.tsx'));
             fs.rmSync(path.join(root, 'Demo.png'));
             track();
+        }
+    });
+
+    void test('refuses a binary file whose bytes have what the kit forbids', () => {
+        const manifest = JSON.parse(
+            fs.readFileSync(path.join(root, 'kits/demo/kit.json'), 'utf8'),
+        );
+        write('kits/demo/kit.json', {
+            ...manifest,
+            forbid: ['Keyring Example'],
+        });
+        // A NUL byte makes it binary; the name is in its metadata.
+        fs.mkdirSync(path.join(root, 'public'), { recursive: true });
+        fs.writeFileSync(
+            path.join(root, 'public/logo.png'),
+            Buffer.concat([
+                Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]),
+                Buffer.from('tEXtTitle\0Keyring Example'),
+            ]),
+        );
+        track();
+
+        try {
+            assert.throws(
+                () => exportTo(path.join(tmp, 'forbid-bytes')),
+                (error) =>
+                    error instanceof ExportError &&
+                    error.message.includes('public/logo.png (Keyring Example)'),
+            );
+        } finally {
+            write('kits/demo/kit.json', manifest);
+            execFileSync('git', ['rm', '-q', '--cached', 'public/logo.png'], {
+                cwd: root,
+            });
+            fs.rmSync(path.join(root, 'public'), { recursive: true });
+            track();
+        }
+    });
+
+    void test('only leaves the lockfiles it rewrites out of the forbid scan', () => {
+        const manifest = JSON.parse(
+            fs.readFileSync(path.join(root, 'kits/demo/kit.json'), 'utf8'),
+        );
+        write('kits/demo/kit.json', { ...manifest, forbid: ['maizzle'] });
+        // The root's package-lock.json is rewritten by step 8 (skipped
+        // here), so it may still list what the kit removed; any other file
+        // with "lock" in its name may not.
+        write('package-lock.json', {
+            packages: { 'node_modules/maizzle': {} },
+        });
+        write('resources/js/yarn.lock', 'maizzle@1.0.0:\n');
+        write('config/clock-lock.json', '{"maizzle": true}\n');
+        track();
+
+        try {
+            assert.throws(
+                () => exportTo(path.join(tmp, 'forbid-locks')),
+                (error) =>
+                    error instanceof ExportError &&
+                    error.message.includes(
+                        'resources/js/yarn.lock (maizzle)',
+                    ) &&
+                    error.message.includes(
+                        'config/clock-lock.json (maizzle)',
+                    ) &&
+                    !error.message.includes('package-lock.json (maizzle)'),
+            );
+        } finally {
+            write('kits/demo/kit.json', manifest);
+            execFileSync(
+                'git',
+                [
+                    'rm',
+                    '-q',
+                    '--cached',
+                    'package-lock.json',
+                    'resources/js/yarn.lock',
+                    'config/clock-lock.json',
+                ],
+                { cwd: root },
+            );
+            fs.rmSync(path.join(root, 'package-lock.json'));
+            fs.rmSync(path.join(root, 'resources/js/yarn.lock'));
+            fs.rmSync(path.join(root, 'config'), { recursive: true });
+            track();
+        }
+    });
+
+    void test('refuses a monorepo-only tag in a comment it does not recognise', () => {
+        for (const [file, contents] of [
+            [
+                'resources/views/welcome.blade.php',
+                '<p>Hi</p>\n{{-- @monorepo-only --}}<a href="/demo">Demo</a>\n',
+            ],
+            ['config/php.ini', 'memory_limit=1G ; @monorepo-only\n'],
+            [
+                'database/seed.sql',
+                "INSERT INTO x VALUES ('demo'); -- @monorepo-only\n",
+            ],
+        ]) {
+            write(file, contents);
+            track();
+
+            try {
+                assert.throws(
+                    () =>
+                        exportTo(
+                            path.join(tmp, `unknown-tag-${path.extname(file)}`),
+                        ),
+                    (error) =>
+                        error instanceof ExportError &&
+                        error.message.includes('@monorepo-only in them') &&
+                        error.message.includes(`\n  ${file} (@monorepo-only)`),
+                    file,
+                );
+            } finally {
+                execFileSync('git', ['rm', '-q', '--cached', file], {
+                    cwd: root,
+                });
+                fs.rmSync(path.join(root, file));
+                track();
+            }
+        }
+    });
+
+    void test('refuses a symlink that points outside the export', () => {
+        for (const [index, link] of [
+            '../outside.md',
+            '/etc/passwd',
+            'resources/../../x',
+        ].entries()) {
+            fs.symlinkSync(link, path.join(root, 'escape.md'));
+            track();
+
+            try {
+                assert.throws(
+                    () => exportTo(path.join(tmp, `symlink-out-${index}`)),
+                    (error) =>
+                        error instanceof ExportError &&
+                        error.message.includes(
+                            `point outside the export:\n  escape.md -> ${link}`,
+                        ),
+                    link,
+                );
+            } finally {
+                execFileSync('git', ['rm', '-q', '--cached', 'escape.md'], {
+                    cwd: root,
+                });
+                fs.rmSync(path.join(root, 'escape.md'));
+                track();
+            }
+        }
+
+        // One inside the export is copied, and listed.
+        const logged = [];
+        const out = exportTo(path.join(tmp, 'symlink-in'), {
+            log: (line) => logged.push(line),
+        });
+
+        assert.equal(fs.readlinkSync(path.join(out, 'link.md')), 'README.md');
+        assert.ok(logged.includes('  symlink: link.md -> README.md'));
+    });
+
+    void test('refuses a symlink that leaves the export through another symlink', () => {
+        // Lexically, leak's target stays inside: up/.. cancels out. On the
+        // disk, up is a/, and the rest climbs out of the export.
+        const dir = 'a/b/c/d/e/f/g/h';
+        const leak = `up/${'../'.repeat(9)}etc/hostname`;
+
+        fs.mkdirSync(path.join(root, dir), { recursive: true });
+        fs.symlinkSync('../../../../../../..', path.join(root, dir, 'up'));
+        fs.symlinkSync(leak, path.join(root, dir, 'leak'));
+        track();
+
+        try {
+            assert.throws(
+                () => exportTo(path.join(tmp, 'symlink-chained')),
+                (error) =>
+                    error instanceof ExportError &&
+                    // Outside where /etc/hostname exists, dangling where not.
+                    /point (outside the export|at nothing in the export)/.test(
+                        error.message,
+                    ) &&
+                    error.message.includes(`${dir}/leak -> ${leak}`) &&
+                    !error.message.includes(`${dir}/up ->`),
+            );
+        } finally {
+            execFileSync('git', ['rm', '-q', '-r', '--cached', 'a'], {
+                cwd: root,
+            });
+            fs.rmSync(path.join(root, 'a'), { recursive: true });
+            track();
+        }
+    });
+
+    void test('refuses a symlink to a file the export leaves out', () => {
+        fs.symlinkSync('resources/js/e2e.ts', path.join(root, 'e2e-link.ts'));
+        track();
+
+        try {
+            assert.throws(
+                () => exportTo(path.join(tmp, 'symlink-dangling')),
+                (error) =>
+                    error instanceof ExportError &&
+                    error.message.includes(
+                        'point at nothing in the export (excluded, or not there at all):\n  e2e-link.ts -> resources/js/e2e.ts',
+                    ),
+            );
+        } finally {
+            execFileSync('git', ['rm', '-q', '--cached', 'e2e-link.ts'], {
+                cwd: root,
+            });
+            fs.rmSync(path.join(root, 'e2e-link.ts'));
+            track();
+        }
+    });
+
+    void test('refuses kit.json paths outside the export or in .git', () => {
+        const manifest = JSON.parse(
+            fs.readFileSync(path.join(root, 'kits/demo/kit.json'), 'utf8'),
+        );
+
+        try {
+            const copyTo = (to) => ({
+                copy: [{ from: 'kits/demo/cors.php', to }],
+            });
+
+            for (const { patch, message } of [
+                {
+                    patch: copyTo('../cors.php'),
+                    message: /copy\[0\]\.to can't have a \.\./,
+                },
+                {
+                    patch: copyTo('/tmp/cors.php'),
+                    message: /copy\[0\]\.to has to be relative/,
+                },
+                {
+                    patch: copyTo('.git/hooks/post-checkout'),
+                    message: /copy\[0\]\.to can't be in \.git/,
+                },
+                {
+                    patch: {
+                        inline: [{ ...manifest.inline[0], to: '../../app/' }],
+                    },
+                    message: /inline\[0\]\.to can't have a \.\./,
+                },
+                {
+                    patch: { readme: '../README.md' },
+                    message: /readme can't have a \.\./,
+                },
+                {
+                    patch: { readme: '/etc/motd' },
+                    message: /readme has to be relative/,
+                },
+            ]) {
+                write('kits/demo/kit.json', { ...manifest, ...patch });
+
+                assert.throws(
+                    () => exportTo(path.join(tmp, 'bad-path')),
+                    message,
+                );
+                assert.ok(!fs.existsSync(path.join(tmp, 'bad-path')));
+            }
+        } finally {
+            write('kits/demo/kit.json', manifest);
         }
     });
 

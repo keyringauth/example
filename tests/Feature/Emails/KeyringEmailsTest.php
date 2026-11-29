@@ -22,6 +22,7 @@ use Keyring\Notifications\RecoveryCodeUsed;
 use Keyring\Notifications\SecondFactorFailed;
 use Keyring\Notifications\SecurityNotice;
 use Keyring\Notifications\SuspiciousActivity;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Mime\Email;
 use Tests\TestCase;
@@ -261,6 +262,31 @@ class KeyringEmailsTest extends TestCase
         $this->assertWellFormed($rendered);
         $this->assertStringContainsString('href="'.e(route('password.reset', ['token' => 'a-token', 'email' => 'nora@example.com'])).'"', $rendered['html']);
         $this->assertStringContainsString(route('password.reset', ['token' => 'a-token', 'email' => 'nora@example.com']), $rendered['text']);
+    }
+
+    /**
+     * Without Keyring's callback, the link is the password.reset route at
+     * APP_URL, whatever host the request that sent it came in on.
+     */
+    public function test_the_password_reset_link_without_keyrings_callback_starts_at_app_url()
+    {
+        $callback = ResetPassword::$createUrlCallback;
+        ResetPassword::$createUrlCallback = null;
+
+        try {
+            $this->get('http://evil.example/login');
+
+            $mail = (new ResetPassword('a-token'))->toMail((new User)->forceFill(['email' => 'nora@example.com']));
+
+            $this->assertSame(rtrim(config('app.url'), '/').'/reset-password/a-token?email=nora%40example.com', $mail->actionUrl);
+
+            config(['app.url' => '']);
+
+            $this->expectException(LogicException::class);
+            (new ResetPassword('a-token'))->toMail((new User)->forceFill(['email' => 'nora@example.com']));
+        } finally {
+            ResetPassword::$createUrlCallback = $callback;
+        }
     }
 
     public function test_the_inbox_preview_line_says_what_happened()

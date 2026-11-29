@@ -35,6 +35,7 @@ import { toUrl } from '@keyringjs/ui-react/lib/url';
 import { localPath } from '@/lib/local-path';
 import {
     carryOver,
+    pagePath,
     pages,
     targetFor,
     useKeyringNavigate,
@@ -447,7 +448,7 @@ export function useFlashed(): Flash | null {
 
 /** Go to this frontend's page for one of Keyring's, by its name. */
 function goToPage(router: AnyRouter, page: string): void {
-    if (!pages[page]) {
+    if (!pagePath(page)) {
         fail(`No page here for Keyring's "${page}".`);
 
         return;

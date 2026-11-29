@@ -3,6 +3,7 @@ import {
     addVirtualAuthenticator,
     createUser,
     requirePasswordChange,
+    sentToLogin,
     signInWithPassword,
     signInWithTwoFactors,
     currentTotp,
@@ -36,9 +37,17 @@ function sessions(page: Page) {
         .filter({ hasText: /signed in .+ · active/ });
 }
 
+/** The devices list's rows: where and when, but no sign in. */
+function devices(page: Page) {
+    return page
+        .getByRole('listitem')
+        .filter({ hasText: /active/ })
+        .filter({ hasNotText: /signed in/ });
+}
+
 async function expectSignedOut(page: Page): Promise<void> {
     await page.goto('/dashboard');
-    await expect(page).toHaveURL(/\/login$/);
+    await expect(page).toHaveURL(sentToLogin);
     await expect(
         page.getByText("You've been signed out. Please sign in again."),
     ).toBeVisible();
@@ -74,6 +83,27 @@ test('lists every session and ends one of them', async ({ page, browser }) => {
     // This one carries on.
     await page.goto('/dashboard');
     await expect(page).toHaveURL(/\/dashboard/);
+});
+
+test('signs another device out', async ({ page, browser }) => {
+    const user = createUser({ twoFactor: true });
+    await signInWithTwoFactors(page, user);
+    const elsewhere = await signInElsewhere(browser, user);
+
+    await page.goto('/settings/security');
+    await expect(devices(page)).toHaveCount(2);
+
+    // Only the other one can be signed out from here.
+    await devices(page)
+        .filter({ hasNotText: 'This device' })
+        .getByRole('button', { name: 'Sign out' })
+        .click();
+
+    await expect(
+        page.getByText('That device has been signed out.'),
+    ).toBeVisible();
+    await expect(sessions(page)).toHaveCount(1);
+    await expectSignedOut(elsewhere);
 });
 
 test('signs out the other sessions along with adding a sign-in method, when asked', async ({
@@ -158,7 +188,7 @@ test('"sign out my other sessions" ends them all, and ending this one signs out'
     await expect(page).toHaveURL(/\/login$/);
 
     await page.goto('/dashboard');
-    await expect(page).toHaveURL(/\/login$/);
+    await expect(page).toHaveURL(sentToLogin);
 });
 
 test('holds someone who has to change their password on the page where they do', async ({
@@ -191,13 +221,14 @@ test('holds someone who has to change their password on the page where they do',
         .fill('a new passphrase long enough');
     await page.getByRole('button', { name: 'Save' }).click();
 
+    // On to the page the hold kept them from, with the status.
+    await expect(page).toHaveURL(/\/settings\/profile/);
     await expect(
         page.getByText('Your password has been changed.'),
     ).toBeVisible();
+
+    await page.goto('/settings/security');
     await expect(
         page.getByText('Choose a new password to carry on', { exact: true }),
     ).toBeHidden();
-
-    await page.goto('/settings/profile');
-    await expect(page).toHaveURL(/\/settings\/profile/);
 });

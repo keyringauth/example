@@ -8,9 +8,11 @@ import {
     applyEnv,
     ExportError,
     exportKit,
+    lockFrontend,
     mergePatch,
     rewriteImports,
     stripMonorepoOnly,
+    workspaceLock,
 } from './export-kit.mjs';
 
 void describe('mergePatch', () => {
@@ -201,6 +203,135 @@ void describe('rewriteImports', () => {
     });
 });
 
+void describe('workspaceLock', () => {
+    void test("takes a workspace's packages, over what's hoisted, without links", () => {
+        const lock = workspaceLock(
+            {
+                name: 'monorepo',
+                lockfileVersion: 3,
+                requires: true,
+                packages: {
+                    '': { workspaces: ['packages/*', 'kits/*'] },
+                    'kits/app': { dependencies: { react: '^19.0.0' } },
+                    'kits/app/node_modules/keyring': { version: '0.2.0' },
+                    'packages/ui/node_modules/clsx': { version: '2.0.0' },
+                    'node_modules/keyring': { version: '0.1.1' },
+                    'node_modules/react': { version: '19.2.0' },
+                    'node_modules/react/node_modules/x': { version: '1.0.0' },
+                    'node_modules/@fixture/ui': {
+                        resolved: 'packages/ui',
+                        link: true,
+                    },
+                    'node_modules/app': { resolved: 'kits/app', link: true },
+                },
+            },
+            ['kits/app', 'packages/ui'],
+        );
+
+        assert.deepEqual(lock, {
+            name: 'monorepo',
+            lockfileVersion: 3,
+            requires: true,
+            packages: {
+                '': {},
+                'node_modules/keyring': { version: '0.2.0' },
+                'node_modules/react': { version: '19.2.0' },
+                'node_modules/react/node_modules/x': { version: '1.0.0' },
+                'node_modules/clsx': { version: '2.0.0' },
+            },
+        });
+    });
+});
+
+void describe('lockFrontend', () => {
+    void test('gives a frontend the lock of its workspace, trimmed to what it uses, offline', () => {
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'export-lock-test-'));
+        const root = path.join(tmp, 'repo');
+        const frontendDir = path.join(tmp, 'out', 'frontend');
+        const clsx = {
+            version: '2.1.1',
+            resolved: 'https://registry.npmjs.org/clsx/-/clsx-2.1.1.tgz',
+            integrity:
+                'sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==',
+            license: 'MIT',
+            engines: { node: '>=6' },
+        };
+        const env = {
+            offline: process.env.npm_config_offline,
+            cache: process.env.npm_config_cache,
+        };
+
+        fs.mkdirSync(root, { recursive: true });
+        fs.mkdirSync(frontendDir, { recursive: true });
+        fs.writeFileSync(
+            path.join(root, 'package-lock.json'),
+            JSON.stringify({
+                name: 'monorepo',
+                lockfileVersion: 3,
+                requires: true,
+                packages: {
+                    '': { workspaces: ['kits/*'] },
+                    'kits/app': { dependencies: { clsx: '^2.1.1' } },
+                    // The workspace's own version wins over the hoisted one.
+                    'kits/app/node_modules/clsx': clsx,
+                    'node_modules/clsx': { ...clsx, version: '1.0.0' },
+                    // Only the monorepo's root uses this one.
+                    'node_modules/left-pad': {
+                        version: '1.3.0',
+                        resolved:
+                            'https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz',
+                    },
+                    'node_modules/app': { resolved: 'kits/app', link: true },
+                },
+            }),
+        );
+        fs.writeFileSync(
+            path.join(frontendDir, 'package.json'),
+            JSON.stringify({
+                name: 'frontend',
+                private: true,
+                dependencies: { clsx: '^2.1.1' },
+            }),
+        );
+
+        // Everything it needs is in the lock already, so npm never asks the
+        // registry, and an empty cache proves it.
+        process.env.npm_config_offline = 'true';
+        process.env.npm_config_cache = path.join(tmp, 'npm-cache');
+
+        try {
+            lockFrontend({
+                root,
+                frontendDir,
+                workspaces: ['kits/app'],
+                log: () => {},
+            });
+
+            const lock = JSON.parse(
+                fs.readFileSync(
+                    path.join(frontendDir, 'package-lock.json'),
+                    'utf8',
+                ),
+            );
+
+            assert.deepEqual(lock.packages, {
+                '': { name: 'frontend', dependencies: { clsx: '^2.1.1' } },
+                'node_modules/clsx': clsx,
+            });
+        } finally {
+            for (const [key, value] of Object.entries(env)) {
+                if (value === undefined) {
+                    delete process.env[`npm_config_${key}`];
+                } else {
+                    process.env[`npm_config_${key}`] = value;
+                }
+            }
+
+            fs.rmSync(tmp, { recursive: true, force: true });
+        }
+    });
+});
+
 void describe('exportKit', () => {
     let tmp;
     let root;
@@ -225,6 +356,9 @@ void describe('exportKit', () => {
             kit: 'demo',
             out,
             skipLock: true,
+            // The fixture's files are staged, never committed: only the test
+            // for it checks the working tree is clean.
+            allowDirty: true,
             log: () => {},
             ...options,
         });
@@ -300,7 +434,10 @@ void describe('exportKit', () => {
             package: { scripts: { dev: 'vite' } },
             env: { APP_URL: 'http://localhost', DB_CONNECTION: 'sqlite' },
         });
-        write('kits/demo/README.md', '# Demo kit\n');
+        write(
+            'kits/demo/README.md',
+            '# Demo kit\n\n<!-- @monorepo-only:start -->\nIn the monorepo.\n<!-- @monorepo-only:end -->\n',
+        );
         write('kits/demo/cors.php', '<?php return [];\n');
         fs.symlinkSync('README.md', path.join(root, 'link.md'));
         track();
@@ -471,6 +608,296 @@ void describe('exportKit', () => {
             );
             fs.rmSync(path.join(root, 'resources/js/DemoBanner.tsx'));
             fs.rmSync(path.join(root, 'Demo.png'));
+            track();
+        }
+    });
+
+    void test("leaves out an inlined package's excluded files", () => {
+        const manifest = JSON.parse(
+            fs.readFileSync(path.join(root, 'kits/demo/kit.json'), 'utf8'),
+        );
+        write('kits/demo/kit.json', {
+            ...manifest,
+            inline: [
+                {
+                    ...manifest.inline[0],
+                    exclude: ['packages/ui/src/lib/'],
+                    imports: {
+                        ...manifest.inline[0].imports,
+                        '@fixture/ui/utils': '@/utils',
+                    },
+                },
+            ],
+        });
+        track();
+
+        try {
+            const out = exportTo(path.join(tmp, 'inline-exclude'));
+
+            assert.ok(!fs.existsSync(path.join(out, 'resources/js/lib')));
+            assert.ok(
+                fs.existsSync(
+                    path.join(out, 'resources/js/components/ui/button.tsx'),
+                ),
+            );
+            assert.match(
+                read(out, 'resources/js/app.ts'),
+                /export \{ cn \} from '@\/utils';/,
+            );
+        } finally {
+            write('kits/demo/kit.json', manifest);
+            track();
+        }
+    });
+
+    void test('formats the code whose imports or monorepo-only lines changed, but the unformatted', () => {
+        const manifest = JSON.parse(
+            fs.readFileSync(path.join(root, 'kits/demo/kit.json'), 'utf8'),
+        );
+        // A formatter that marks every file it's given.
+        write(
+            'kits/demo/format.mjs',
+            "import fs from 'node:fs';\nfor (const file of process.argv.slice(2)) fs.appendFileSync(file, '// formatted\\n');\n",
+        );
+        write(
+            'packages/ui/src/components/ui/card.tsx',
+            "import { cn } from '@fixture/ui/utils';\nexport const Card = cn;\n",
+        );
+        write(
+            'packages/ui/src/components/panel.tsx',
+            "import { cn } from '@fixture/ui/utils';\nexport const Panel = cn;\n",
+        );
+        write(
+            'resources/js/tagged.ts',
+            'export const a = 1;\nexport const b = 2; // @monorepo-only\n',
+        );
+        write('kits/demo/kit.json', {
+            ...manifest,
+            format: ['node', path.join(root, 'kits/demo/format.mjs')],
+            inline: [
+                {
+                    ...manifest.inline[0],
+                    unformatted: ['packages/ui/src/components/ui/'],
+                },
+            ],
+        });
+        track();
+
+        try {
+            const out = exportTo(path.join(tmp, 'formatted'));
+
+            // The app's own file, and an inlined one, whose imports changed.
+            assert.match(read(out, 'resources/js/app.ts'), /\/\/ formatted\n$/);
+            assert.match(
+                read(out, 'resources/js/components/panel.tsx'),
+                /\/\/ formatted\n$/,
+            );
+            // One that lost a monorepo-only line.
+            assert.equal(
+                read(out, 'resources/js/tagged.ts'),
+                'export const a = 1;\n// formatted\n',
+            );
+            // A primitive, left as it was but for its import.
+            assert.equal(
+                read(out, 'resources/js/components/ui/card.tsx'),
+                "import { cn } from '@/lib/utils';\nexport const Card = cn;\n",
+            );
+            // Nothing changed in this one, so it isn't formatted.
+            assert.doesNotMatch(
+                read(out, 'resources/js/components/ui/button.tsx'),
+                /formatted/,
+            );
+        } finally {
+            write('kits/demo/kit.json', manifest);
+            execFileSync(
+                'git',
+                [
+                    'rm',
+                    '-q',
+                    '--cached',
+                    'kits/demo/format.mjs',
+                    'packages/ui/src/components/ui/card.tsx',
+                    'packages/ui/src/components/panel.tsx',
+                    'resources/js/tagged.ts',
+                ],
+                { cwd: root },
+            );
+            fs.rmSync(path.join(root, 'kits/demo/format.mjs'));
+            fs.rmSync(
+                path.join(root, 'packages/ui/src/components/ui/card.tsx'),
+            );
+            fs.rmSync(path.join(root, 'packages/ui/src/components/panel.tsx'));
+            fs.rmSync(path.join(root, 'resources/js/tagged.ts'));
+            track();
+        }
+    });
+
+    void test("puts a headless kit's frontend in a package of its own", () => {
+        const manifest = JSON.parse(
+            fs.readFileSync(path.join(root, 'kits/demo/kit.json'), 'utf8'),
+        );
+        write('kits/headless/package.json', {
+            name: 'headless',
+            private: true,
+            dependencies: { '@fixture/ui': '0.0.0', react: '^19.0.0' },
+            devDependencies: { vite: '^7.0.0' },
+        });
+        write(
+            'kits/headless/src/app.tsx',
+            "import { Button } from '@fixture/ui/button';\nexport default Button;\n",
+        );
+        write('kits/headless/kit.json', {
+            name: 'headless',
+            repository: 'fixture/starter-headless',
+            exclude: ['resources/js/'],
+            frontend: {
+                dir: 'frontend/',
+                workspace: 'kits/headless',
+                package: { name: 'frontend' },
+            },
+            inline: [
+                {
+                    ...manifest.inline[0],
+                    to: 'frontend/src/',
+                    imports: { '@fixture/ui/': '@/components/ui/' },
+                },
+            ],
+            copy: [{ from: 'kits/headless/', to: 'frontend/' }],
+            composer: { name: 'fixture/starter-headless' },
+            package: { dependencies: null, scripts: { build: 'frontend' } },
+        });
+        track();
+
+        try {
+            const out = exportKit({
+                root,
+                kit: 'headless',
+                out: path.join(tmp, 'headless'),
+                skipLock: true,
+                allowDirty: true,
+                log: () => {},
+            });
+
+            assert.equal(
+                read(out, 'frontend/src/app.tsx'),
+                "import { Button } from '@/components/ui/button';\nexport default Button;\n",
+            );
+            assert.ok(
+                fs.existsSync(
+                    path.join(out, 'frontend/src/components/ui/button.tsx'),
+                ),
+            );
+            assert.ok(!fs.existsSync(path.join(out, 'frontend/kit.json')));
+
+            // The frontend's package.json gets what's inlined into it.
+            assert.deepEqual(JSON.parse(read(out, 'frontend/package.json')), {
+                name: 'frontend',
+                private: true,
+                dependencies: { clsx: '^2.1.1', react: '^19.0.0' },
+                devDependencies: { vite: '^7.0.0' },
+            });
+
+            // The root's doesn't, and gets its own patch.
+            const pkg = JSON.parse(read(out, 'package.json'));
+            assert.equal(pkg.dependencies, undefined);
+            assert.deepEqual(pkg.scripts, { build: 'frontend' });
+        } finally {
+            execFileSync(
+                'git',
+                ['rm', '-q', '-r', '--cached', 'kits/headless'],
+                { cwd: root },
+            );
+            fs.rmSync(path.join(root, 'kits/headless'), { recursive: true });
+            track();
+        }
+    });
+
+    void test('refuses a frontend without a directory or a workspace', () => {
+        const manifest = JSON.parse(
+            fs.readFileSync(path.join(root, 'kits/demo/kit.json'), 'utf8'),
+        );
+
+        try {
+            for (const frontend of [
+                { dir: 'frontend', workspace: 'kits/demo' },
+                { dir: '../frontend/', workspace: 'kits/demo' },
+                { dir: 'frontend/' },
+            ]) {
+                write('kits/demo/kit.json', { ...manifest, frontend });
+
+                assert.throws(
+                    () => exportTo(path.join(tmp, 'bad-frontend')),
+                    /frontend needs a `dir`/,
+                );
+            }
+
+            // A directory with no package.json, or none at all, is no
+            // workspace to take a lock from.
+            for (const workspace of ['kits/demo', 'kits/nowhere', 'vendor']) {
+                write('kits/demo/kit.json', {
+                    ...manifest,
+                    frontend: { dir: 'frontend/', workspace },
+                });
+
+                assert.throws(
+                    () => exportTo(path.join(tmp, 'bad-frontend')),
+                    /isn't one of the monorepo's workspaces/,
+                );
+            }
+        } finally {
+            write('kits/demo/kit.json', manifest);
+        }
+    });
+
+    void test('refuses uncommitted changes, which would ship, unless allowed', () => {
+        const git = (...args) =>
+            execFileSync(
+                'git',
+                [
+                    '-c',
+                    'user.name=Test',
+                    '-c',
+                    'user.email=test@example.invalid',
+                    '-c',
+                    'commit.gpgsign=false',
+                    ...args,
+                ],
+                { cwd: root },
+            );
+        const composer = fs.readFileSync(path.join(root, 'composer.json'));
+
+        git('commit', '-q', '-m', 'fixture');
+
+        try {
+            // A clean tree exports, untracked files and all left behind.
+            exportTo(path.join(tmp, 'clean'), { allowDirty: false });
+
+            // A Keyring checkout linked in, uncommitted.
+            write('composer.json', {
+                ...JSON.parse(composer.toString()),
+                repositories: [{ type: 'path', url: '/home/me/keyring' }],
+            });
+
+            assert.throws(
+                () => exportTo(path.join(tmp, 'dirty'), { allowDirty: false }),
+                (error) =>
+                    error instanceof ExportError &&
+                    error.message.includes('uncommitted changes') &&
+                    error.message.includes('composer.json'),
+            );
+            assert.ok(!fs.existsSync(path.join(tmp, 'dirty')));
+
+            // Staged is still uncommitted.
+            track();
+            assert.throws(
+                () => exportTo(path.join(tmp, 'dirty'), { allowDirty: false }),
+                /uncommitted changes/,
+            );
+
+            const out = exportTo(path.join(tmp, 'dirty'), { allowDirty: true });
+            assert.match(read(out, 'composer.json'), /\/home\/me\/keyring/);
+        } finally {
+            fs.writeFileSync(path.join(root, 'composer.json'), composer);
             track();
         }
     });

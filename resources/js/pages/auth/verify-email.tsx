@@ -1,7 +1,7 @@
 // Components
 import { Form, Head } from '@inertiajs/react';
-import StatusMessage from '@/components/status-message';
-import TextLink from '@/components/text-link';
+import StatusMessage from '@keyringjs/ui-react/components/status-message';
+import TextLink from '@keyringjs/ui-react/components/text-link';
 import { Button } from '@keyringjs/ui-react/button';
 import { Spinner } from '@keyringjs/ui-react/spinner';
 import { logout } from '@/routes';

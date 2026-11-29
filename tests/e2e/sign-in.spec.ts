@@ -7,7 +7,9 @@ import {
     emailedCode,
     expectAskedForSecondFactor,
     mailSentSoFar,
+    sentToLogin,
     signInWithPassword,
+    signInWithTwoFactors,
     signOut,
 } from './helpers';
 
@@ -22,6 +24,18 @@ test('signs in with a password and an authenticator app', async ({ page }) => {
     await page.getByRole('button', { name: 'Verify' }).click();
 
     await expect(page).toHaveURL(/\/dashboard/);
+});
+
+test('signs out from the user menu', async ({ page }) => {
+    const user = createUser({ twoFactor: true });
+    await signInWithTwoFactors(page, user);
+
+    await page.getByRole('button', { name: user.name }).click();
+    await page.getByRole('menuitem', { name: 'Log out' }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    await page.goto('/dashboard');
+    await expect(page).toHaveURL(sentToLogin);
 });
 
 test('refuses a wrong authenticator code', async ({ page }) => {

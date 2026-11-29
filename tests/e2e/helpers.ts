@@ -4,6 +4,21 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
 import { baseURL, env, server } from './env';
 
+/**
+ * The login page, where a page that needs a session sends a guest. The
+ * TanStack kit keeps the page they were on in ?redirect=, where Laravel
+ * keeps it in the session.
+ */
+export const sentToLogin = /\/login(\?redirect=[^&#]+)?$/;
+
+/**
+ * A request's path on Laravel. The TanStack kit sends the browser's
+ * requests to Laravel through /backend on its own origin.
+ */
+export function laravelPath(url: string): string {
+    return new URL(url).pathname.replace(/^\/backend(?=\/)/, '');
+}
+
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 export interface TestUser {
@@ -39,16 +54,20 @@ function php(code: string): string {
  * They're made by the factory, so their address is verified: an account
  * that isn't can't sign in at all. Everyone needs a second factor here, so
  * without twoFactor signing in lands on Settings → Security, which asks for
- * one. With it, they have an authenticator app and recovery codes.
+ * one. With it, they have an authenticator app and recovery codes. A name
+ * and email of their own are for screenshots, which need the same ones in
+ * every run.
  */
 export function createUser({
     twoFactor = false,
     password = 'password',
+    name = undefined as string | undefined,
+    email = undefined as string | undefined,
 } = {}): TestUser {
     const id = randomUUID();
     const user: TestUser = {
-        name: `E2E ${id.slice(0, 8)}`,
-        email: `e2e-${id}@keyring.test`,
+        name: name ?? `E2E ${id.slice(0, 8)}`,
+        email: email ?? `e2e-${id}@keyring.test`,
         password,
         totpSecret: [...randomBytes(32)]
             .map((byte) => BASE32[byte % 32])
@@ -76,6 +95,22 @@ export function createUser({
 export function requirePasswordChange(user: TestUser): void {
     php(
         `Keyring\\Facades\\Keyring::requirePasswordChange(App\\Models\\User::where('email', '${user.email}')->sole(), 'Asked for by a browser test.');`,
+    );
+}
+
+/**
+ * Move every verification the user's sessions hold an hour back, as if they
+ * signed in an hour ago: a route that needs a fresh one (step-up) now asks
+ * for it again. The test app keeps sessions in its database, as JSON.
+ */
+export function ageVerifications(user: TestUser): void {
+    php(
+        `$id = App\\Models\\User::where('email', '${user.email}')->sole()->id;` +
+            `foreach (DB::table('sessions')->where('user_id', $id)->get() as $row) {` +
+            `$data = json_decode(base64_decode($row->payload), true);` +
+            `foreach ($data['keyring']['verified'] ?? [] as $key => $verification) { $data['keyring']['verified'][$key]['at'] -= 3600; }` +
+            `DB::table('sessions')->where('id', $row->id)->update(['payload' => base64_encode(json_encode($data))]);` +
+            `}`,
     );
 }
 

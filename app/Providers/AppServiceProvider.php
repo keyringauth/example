@@ -2,7 +2,9 @@
 
 namespace App\Providers;
 
+use App\Support\Frontend;
 use Carbon\CarbonImmutable;
+use Illuminate\Foundation\DevCommands;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
@@ -26,6 +28,14 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+
+        // A headless frontend passes /backend on to one address
+        // (LARAVEL_URL, port 8000 or SERVER_PORT), so `composer dev` serves
+        // there or stops, rather than moving to the next free port while
+        // the frontend's proxy reaches whatever else is on that one.
+        if (Frontend::headless()) {
+            DevCommands::artisan('serve --tries=0', 'server');
+        }
 
         if ($proxies = config('app.trusted_proxies')) {
             TrustProxies::at($proxies === '*' ? '*' : explode(',', $proxies));

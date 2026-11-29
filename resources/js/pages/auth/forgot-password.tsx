@@ -1,9 +1,9 @@
 // Components
 import { Form, Head } from '@inertiajs/react';
 import { LoaderCircle } from 'lucide-react';
-import StatusMessage from '@/components/status-message';
-import InputError from '@/components/input-error';
-import TextLink from '@/components/text-link';
+import StatusMessage from '@keyringjs/ui-react/components/status-message';
+import InputError from '@keyringjs/ui-react/components/input-error';
+import TextLink from '@keyringjs/ui-react/components/text-link';
 import { Button } from '@keyringjs/ui-react/button';
 import { Input } from '@keyringjs/ui-react/input';
 import { Label } from '@keyringjs/ui-react/label';

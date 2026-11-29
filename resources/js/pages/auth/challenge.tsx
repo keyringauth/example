@@ -18,7 +18,7 @@ import {
 import { useState } from 'react';
 import { Checkbox } from '@keyringjs/ui-react/checkbox';
 import { Label } from '@keyringjs/ui-react/label';
-import { codeLength, factors } from '@/keyring/factors';
+import { codeLength, factors } from '@keyringjs/ui-react/keyring/factors';
 import { cn } from '@keyringjs/ui-react/utils';
 
 const factorLabels: Record<string, string> = {

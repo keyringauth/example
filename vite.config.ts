@@ -4,7 +4,6 @@ import babel from '@rolldown/plugin-babel';
 import tailwindcss from '@tailwindcss/vite';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import laravel from 'laravel-vite-plugin';
-import { bunny } from 'laravel-vite-plugin/fonts';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
 // Vitest runs Vite as a dev server, which laravel-vite-plugin refuses to start
@@ -19,11 +18,6 @@ export default defineConfig({
         laravel({
             input: ['resources/css/app.css', 'resources/js/app.tsx'],
             refresh: true,
-            fonts: [
-                bunny('Inter', {
-                    weights: [400, 500, 600, 700],
-                }),
-            ],
         }),
         inertia(),
         react(),
@@ -65,6 +59,7 @@ export default defineConfig({
             'packages/ui-react/src/components/ui/*', // @monorepo-only
             'resources/js/routes/**',
             'resources/js/wayfinder/**',
+            'kits/*/src/routeTree.gen.ts', // @monorepo-only (TanStack Router writes it)
         ],
         options: {
             denyWarnings: true,
@@ -84,6 +79,7 @@ export default defineConfig({
             'resources/js/components/ui/*',
             'packages/ui-react/src/components/ui/*', // @monorepo-only
             'resources/views/mail/*',
+            'kits/*/src/routeTree.gen.ts', // @monorepo-only
         ],
         sortTailwindcss: {
             functions: ['clsx', 'cn', 'cva'],

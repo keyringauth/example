@@ -1,0 +1,61 @@
+import { BACKEND_PREFIX, type ProxyOptions } from './proxy';
+import { parseTrustedProxies } from './forwarding';
+
+let options: ProxyOptions | undefined;
+
+/**
+ * The proxy's settings, read from the environment once:
+ *
+ * - LARAVEL_URL: where Laravel is, from this server. Laravel has to trust
+ *   this server as a proxy, which it does from loopback in headless mode,
+ *   so run both on one host. Required in production. Elsewhere it defaults
+ *   to http://127.0.0.1:8000, where `php artisan serve` listens.
+ * - FRONTEND_URL: this frontend's own address, such as https://example.com
+ *   (Laravel's APP_URL on one origin). X-Forwarded-Host and -Proto are
+ *   always taken from it, never from the request, so a forged Host can't
+ *   reach Laravel. Required in production. Elsewhere, without it, they
+ *   come from the request (or a trusted proxy).
+ * - FRONTEND_TRUSTED_PROXIES: proxies in front of this server, such as
+ *   nginx or Caddy, whose X-Forwarded-For (and, without FRONTEND_URL,
+ *   X-Forwarded-Proto and X-Forwarded-Host) are believed. Addresses or CIDR
+ *   ranges, separated by commas. Empty by default: no forwarded header the
+ *   browser sends counts.
+ */
+export function proxyOptions(
+    env: Record<string, string | undefined> = process.env,
+): ProxyOptions {
+    options ??= readOptions(env);
+
+    return options;
+}
+
+export function readOptions(
+    env: Record<string, string | undefined>,
+): ProxyOptions {
+    const production = env.NODE_ENV === 'production';
+
+    for (const name of ['LARAVEL_URL', 'FRONTEND_URL']) {
+        if (production && !env[name]) {
+            throw new Error(`Set ${name}: it's required in production.`);
+        }
+    }
+
+    return {
+        laravelUrl: env.LARAVEL_URL || 'http://127.0.0.1:8000',
+        trustedProxies: parseTrustedProxies(env.FRONTEND_TRUSTED_PROXIES),
+        prefix: BACKEND_PREFIX,
+        frontendOrigin: env.FRONTEND_URL
+            ? frontendOrigin(env.FRONTEND_URL)
+            : undefined,
+    };
+}
+
+function frontendOrigin(value: string): URL {
+    const url = new URL(value);
+
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+        throw new TypeError(`FRONTEND_URL must be an http or https URL.`);
+    }
+
+    return new URL(url.origin);
+}

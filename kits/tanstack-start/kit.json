@@ -1,0 +1,228 @@
+{
+    "name": "tanstack-start",
+    "repository": "keyringphp/starter-tanstack-start",
+    "readme": "kits/tanstack-start/README.md",
+    "exclude": [
+        "tests/e2e/",
+        "playwright.config.ts",
+        "config/octane.php",
+        "app/Demo/",
+        "routes/demo.php",
+        "database/seeders/Demo/",
+        "resources/js/demo/",
+        "resources/views/demo/",
+        "tests/Feature/Demo/",
+        "resources/emails/",
+        "maizzle.config.js",
+        "resources/js/",
+        "resources/css/",
+        "vite.config.ts",
+        "tsconfig.json",
+        "components.json"
+    ],
+    "forbid": [
+        "demo",
+        "Demo",
+        "App\\Demo\\",
+        "Database\\Seeders\\Demo\\",
+        "@/demo/",
+        "routes/demo.php",
+        "/demo.php",
+        "resources/js/demo",
+        "resources/views/demo",
+        "demo.state",
+        "demo-location",
+        "demoAccounts",
+        "demoSettings",
+        "demoLocation",
+        "DemoLocator",
+        "example:reset",
+        "example:links",
+        "resources/emails",
+        "maizzle",
+        "Maizzle",
+        "keyring.test",
+        "Keyring Example",
+        "dev:tanstack",
+        "kits/tanstack-start",
+        "playwright"
+    ],
+    "frontend": {
+        "dir": "frontend/",
+        "workspace": "kits/tanstack-start",
+        "package": {
+            "name": "frontend",
+            "overrides": {
+                "vite": "npm:@voidzero-dev/vite-plus-core@1.4.0"
+            }
+        }
+    },
+    "copy": [
+        {
+            "from": "kits/tanstack-start/",
+            "to": "frontend/",
+            "exclude": [
+                "kits/tanstack-start/README.md",
+                "kits/tanstack-start/scripts/"
+            ]
+        },
+        {
+            "from": ".npmrc",
+            "to": "frontend/.npmrc"
+        }
+    ],
+    "format": ["npx", "--no-install", "vp", "fmt"],
+    "inline": [
+        {
+            "package": "@keyringjs/theme",
+            "from": "packages/theme/",
+            "to": "frontend/src/theme/",
+            "exclude": ["packages/theme/package.json"],
+            "imports": {
+                "@keyringjs/theme/fonts.css": "./theme/fonts.css",
+                "@keyringjs/theme": "./theme/theme.css"
+            }
+        },
+        {
+            "package": "@keyringjs/ui-react",
+            "from": "packages/ui-react/src/",
+            "to": "frontend/src/",
+            "exclude": [
+                "packages/ui-react/src/routes/",
+                "packages/ui-react/src/demo/"
+            ],
+            "unformatted": ["packages/ui-react/src/components/ui/"],
+            "imports": {
+                "@keyringjs/keyring/react": "@/keyring/client",
+                "@keyringjs/ui-react/adapter": "@/adapter",
+                "@keyringjs/ui-react/types": "@/types",
+                "@keyringjs/ui-react/routes": "@/lib/routes",
+                "@keyringjs/ui-react/routes/": "@/lib/routes/",
+                "@keyringjs/ui-react/utils": "@/lib/utils",
+                "@keyringjs/ui-react/lib/": "@/lib/",
+                "@keyringjs/ui-react/hooks/": "@/hooks/",
+                "@keyringjs/ui-react/components/": "@/components/",
+                "@keyringjs/ui-react/layouts/": "@/layouts/",
+                "@keyringjs/ui-react/keyring/": "@/keyring/",
+                "@keyringjs/ui-react/": "@/components/ui/"
+            }
+        },
+        {
+            "package": "@keyringjs/ui-react",
+            "from": "packages/ui-react/src/routes/",
+            "to": "frontend/src/lib/routes/"
+        }
+    ],
+    "composer": {
+        "name": "keyringphp/starter-tanstack-start",
+        "description": "A Laravel starter kit with Keyring for sign in, passkeys, second factors and sessions, and a TanStack Start frontend that talks to Laravel headless.",
+        "keywords": [
+            "laravel",
+            "starter-kit",
+            "keyring",
+            "tanstack-start",
+            "react",
+            "headless",
+            "passkeys"
+        ],
+        "require": {
+            "bacon/bacon-qr-code": null,
+            "laravel/octane": null,
+            "laravel/wayfinder": null
+        },
+        "scripts": {
+            "setup": [
+                "composer install",
+                "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
+                "@php artisan key:generate",
+                "@php artisan migrate --force",
+                "npm install",
+                "npm ci --prefix frontend",
+                "npm run build"
+            ]
+        },
+        "extra": {
+            "laravel": {
+                "installer": {
+                    "post-create-project": [
+                        "@php -r \"getenv('LARAVEL_INSTALLER_NO_NODE') || exit(pclose(popen('npm ci --prefix frontend', 'w')));\" --"
+                    ]
+                }
+            }
+        },
+        "support": {
+            "issues": "https://github.com/keyringphp/example/issues",
+            "source": "https://github.com/keyringphp/example"
+        }
+    },
+    "package": {
+        "dependencies": null,
+        "devDependencies": {
+            "@babel/core": null,
+            "@laravel/vite-plugin-wayfinder": null,
+            "@maizzle/framework": null,
+            "@playwright/test": null,
+            "@rolldown/plugin-babel": null,
+            "@types/node": null,
+            "babel-plugin-react-compiler": null,
+            "playwright": null,
+            "vite-plus": null,
+            "concurrently": "^10.0.3"
+        },
+        "optionalDependencies": {
+            "@rollup/rollup-linux-x64-gnu": null,
+            "@rollup/rollup-win32-x64-msvc": null,
+            "@tailwindcss/oxide-linux-x64-gnu": null,
+            "@tailwindcss/oxide-win32-x64-msvc": null,
+            "lightningcss-linux-x64-gnu": null,
+            "lightningcss-win32-x64-msvc": null
+        },
+        "overrides": null,
+        "scripts": {
+            "build": "npm run build --prefix frontend",
+            "build:ssr": null,
+            "dev": "npm run dev --prefix frontend",
+            "dev:tanstack": null,
+            "check": "npm run check --prefix frontend",
+            "check:fix": "npm run check:fix --prefix frontend",
+            "types:check": "npm run types:check --prefix frontend",
+            "test": "npm test --prefix frontend",
+            "test:browser": null,
+            "test:browser:tanstack": null,
+            "test:browser:screenshots": null,
+            "test:browser:octane": null,
+            "emails": null,
+            "emails:dev": null,
+            "emails:images": null
+        }
+    },
+    "env": {
+        "APP_NAME": "Laravel",
+        "APP_URL": "http://localhost:3000",
+        "DB_CONNECTION": "sqlite",
+        "DB_HOST": {
+            "value": "127.0.0.1",
+            "commented": true
+        },
+        "DB_PORT": {
+            "value": "3306",
+            "commented": true
+        },
+        "DB_DATABASE": {
+            "value": "laravel",
+            "commented": true
+        },
+        "DB_USERNAME": {
+            "value": "root",
+            "commented": true
+        },
+        "DB_PASSWORD": {
+            "value": "",
+            "commented": true
+        },
+        "CACHE_STORE": "database",
+        "MAIL_FROM_ADDRESS": "\"hello@example.com\"",
+        "APP_FRONTEND": "headless",
+        "FRONTEND_URL": "http://localhost:3000"
+    }
+}

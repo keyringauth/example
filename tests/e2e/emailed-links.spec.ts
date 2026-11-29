@@ -6,7 +6,9 @@ import {
     emailedLinks,
     expectAskedForSecondFactor,
     forgetRateLimits,
+    laravelPath,
     mailSentSoFar,
+    sentToLogin,
     signInWithPassword,
     signInWithTwoFactors,
 } from './helpers';
@@ -55,7 +57,7 @@ test('confirms an email change from the pages its links open, then undoes it', a
         ]);
 
         // The token went in the body, not in the address.
-        expect(new URL(posted.url()).pathname).toMatch(
+        expect(laravelPath(posted.url())).toMatch(
             /^\/email-changes\/\w+\/confirm$/,
         );
         expect(posted.postDataJSON()).toEqual({
@@ -94,7 +96,7 @@ test('confirms an email change from the pages its links open, then undoes it', a
 
     // Undoing signs every session out.
     await page.goto('/dashboard');
-    await expect(page).toHaveURL(/\/login$/);
+    await expect(page).toHaveURL(sentToLogin);
 });
 
 test('signs a device out from the "this wasn\'t me" link in the new sign-in email', async ({
@@ -140,5 +142,5 @@ test('signs a device out from the "this wasn\'t me" link in the new sign-in emai
     ).toBeVisible();
 
     await page.goto('/settings/security');
-    await expect(page).toHaveURL(/\/login$/);
+    await expect(page).toHaveURL(sentToLogin);
 });

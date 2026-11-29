@@ -10,6 +10,7 @@
         "build": "vp build",
         "build:ssr": "vp build && vp build --ssr",
         "dev": "vp dev",
+        "dev:tanstack": "node kits/tanstack-start/scripts/dev.mjs",
         "check": "vp check",
         "check:fix": "vp check --fix",
         "types:check": "tsc --noEmit",
@@ -17,6 +18,8 @@
         "emails": "maizzle build",
         "emails:dev": "maizzle serve",
         "test:browser": "playwright test",
+        "test:browser:tanstack": "E2E_KIT=tanstack-start playwright test",
+        "test:browser:screenshots": "tests/e2e/container.sh screenshots --update-snapshots=all",
         "test:browser:octane": "E2E_SERVER=octane playwright test",
         "emails:images": "node resources/emails/images.mjs"
     },
@@ -42,6 +45,7 @@
         "vite": "npm:@voidzero-dev/vite-plus-core@1.4.0"
     },
     "devDependencies": {
+        "@babel/core": "^8.1.0",
         "@laravel/vite-plugin-wayfinder": "^0.1.3",
         "@maizzle/framework": "^6.3.2",
         "@playwright/test": "^1.65.0",

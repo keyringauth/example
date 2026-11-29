@@ -1,9 +1,9 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { ago } from '@/components/keyring/sign-in-methods';
+import { ago, alertText } from '@keyringjs/ui-react/keyring/format';
 import { Alert, AlertDescription, AlertTitle } from '@keyringjs/ui-react/alert';
-import StatusMessage from '@/components/status-message';
+import StatusMessage from '@keyringjs/ui-react/components/status-message';
 import { PlaceholderPattern } from '@keyringjs/ui-react/placeholder-pattern';
 import { dashboard } from '@/routes';
 import { edit as editSecurity } from '@/routes/security';
@@ -13,19 +13,6 @@ type KeyringAlert = {
     factor: string | null;
     at: string;
     ip: string | null;
-};
-
-// The entry types in keyring.security_log.alerts, which Keyring shows once
-// after the next sign in.
-const alertText: Record<string, string> = {
-    second_factor_failed:
-        'Someone entered your password but failed the second step',
-    device_reported:
-        'A device was signed out from a “this wasn’t me” link in an email',
-    email_change_reverted: 'A change to your email address was undone',
-    clone_suspected: 'One of your security keys looked like a copy',
-    remember_me_reused:
-        'A “remember me” cookie was used twice, so that session was ended',
 };
 
 type Props = {

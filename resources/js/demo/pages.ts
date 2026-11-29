@@ -12,10 +12,15 @@ const pages = import.meta.glob<PageModule>('../pages/**/*.tsx');
  * plain ones a kit ships. Each demo page renders the plain one with its own
  * content inside, so the two share everything that isn't the demo, the
  * plain page's layout included: a demo page without a layout of its own
- * gets that one.
+ * gets that one. With VITE_DEMO=false, the plain pages are the only ones.
  */
 export async function resolveDemoPage(name: string) {
-    const demoPage = demoPages[`./pages/${name}.tsx`];
+    // The browser tests build without the demo (VITE_DEMO=false), so every
+    // kit shows the same pages there.
+    const demoPage =
+        import.meta.env.VITE_DEMO === 'false'
+            ? undefined
+            : demoPages[`./pages/${name}.tsx`];
     const page = pages[`../pages/${name}.tsx`];
 
     if (!demoPage) {

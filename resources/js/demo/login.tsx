@@ -1,4 +1,4 @@
-import TextLink from '@/components/text-link';
+import TextLink from '@keyringjs/ui-react/components/text-link';
 import DemoLocationPicker from '@/demo/location-picker';
 import { home } from '@/routes';
 
@@ -7,6 +7,11 @@ import { home } from '@/routes';
  * location picker (with KEYRING_LOCATOR=demo).
  */
 export default function DemoLogin() {
+    // Left out of the browser tests' build, like the rest of the demo.
+    if (import.meta.env.VITE_DEMO === 'false') {
+        return null;
+    }
+
     return (
         <>
             <p className="mt-6 border-t pt-5 text-center text-[13px] text-muted-foreground">

@@ -1,6 +1,6 @@
-import AppLayout from '@/layouts/app-layout';
-import AuthLayout from '@/layouts/auth-layout';
-import SettingsLayout from '@/layouts/settings/layout';
+import AppLayout from '@keyringjs/ui-react/layouts/app-layout';
+import AuthLayout from '@keyringjs/ui-react/layouts/auth-layout';
+import SettingsLayout from '@keyringjs/ui-react/layouts/settings/layout';
 
 /**
  * The layout each page is rendered in (createInertiaApp's `layout`, in

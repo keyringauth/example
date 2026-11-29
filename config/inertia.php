@@ -63,7 +63,9 @@ return [
 
     'testing' => [
 
-        'ensure_pages_exist' => true,
+        // Only where the Inertia kit's pages are: a headless kit's export
+        // keeps the backend's Inertia mode, and its tests, without them.
+        'ensure_pages_exist' => is_dir(resource_path('js/pages')),
 
     ],
 

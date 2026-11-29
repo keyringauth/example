@@ -3,9 +3,11 @@ import { createInertiaApp } from '@inertiajs/react';
 import type { ResolvedComponent } from '@inertiajs/react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, test } from 'vite-plus/test';
+import { vi } from 'vite-plus/test'; // @monorepo-only
 import { TooltipProvider } from '@keyringjs/ui-react/tooltip';
 import { pageLayout } from '@/layouts/page-layout';
 
+vi.mock('@keyringjs/ui-react/adapter', () => import('@inertiajs/react')); // @monorepo-only (the shared components' router: Inertia's own, as in the export)
 const pages = import.meta.glob<{ default: ResolvedComponent }>(
     './pages/**/*.tsx',
 );

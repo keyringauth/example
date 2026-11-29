@@ -44,8 +44,10 @@ yarn-error.log
 /boost.json
 /opencode.json
 /opencode.jsonc
+# @monorepo-only:start (the browser tests')
 /test-results
 /playwright-report
+# @monorepo-only:end
 
 **/caddy
 frankenphp

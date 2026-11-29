@@ -1,0 +1,41 @@
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2023", "DOM", "DOM.Iterable"],
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "strict": true,
+        "noEmit": true,
+        "isolatedModules": true,
+        "esModuleInterop": true,
+        "skipLibCheck": true,
+        "forceConsistentCasingInFileNames": true,
+        "types": ["node"],
+        "paths": {
+            // The shared components import Keyring's helpers from its
+            // Inertia entry, which each app points at its own: the
+            // headless entry here (types/keyring-vue.d.ts), as the Nuxt
+            // kit's app/keyring/client.ts re-exports it. The headless entry
+            // is the Nuxt kit's own Keyring, whose version the root's
+            // (Inertia's) may not be. Without it, that name falls through to
+            // the root's, which has no headless entry, and fails to resolve.
+            "@keyringjs/keyring/vue": ["./types/keyring-vue.d.ts"],
+            "@keyringjs/keyring/vue-headless": [
+                "../../kits/nuxt/node_modules/@keyringjs/keyring/dist/vue-headless.d.ts"
+            ],
+            "@keyringjs/ui-vue/adapter": ["./src/adapter.ts"],
+            "@keyringjs/ui-vue/types": ["./src/types/index.ts"],
+            "@keyringjs/ui-vue/routes": ["./src/routes/index.ts"],
+            "@keyringjs/ui-vue/routes/*": ["./src/routes/*.ts"],
+            "@keyringjs/ui-vue/utils": ["./src/lib/utils.ts"],
+            "@keyringjs/ui-vue/lib/*": ["./src/lib/*.ts"],
+            "@keyringjs/ui-vue/composables/*": ["./src/composables/*.ts"],
+            "@keyringjs/ui-vue/components/*": ["./src/components/*"],
+            "@keyringjs/ui-vue/layouts/*": ["./src/layouts/*"],
+            "@keyringjs/ui-vue/keyring/factors": ["./src/keyring/factors.ts"],
+            "@keyringjs/ui-vue/keyring/*": ["./src/keyring/*.ts"],
+            "@keyringjs/ui-vue/*": ["./src/components/ui/*/index.ts"]
+        }
+    },
+    "include": ["src/**/*.ts", "src/**/*.vue"]
+}

@@ -57,6 +57,7 @@ export default defineConfig({
             'resources/js/actions/**',
             'resources/js/components/ui/*',
             'packages/ui-react/src/components/ui/*', // @monorepo-only
+            'packages/ui-vue/src/components/ui/**', // @monorepo-only
             'resources/js/routes/**',
             'resources/js/wayfinder/**',
             'kits/*/src/routeTree.gen.ts', // @monorepo-only (TanStack Router writes it)
@@ -78,6 +79,7 @@ export default defineConfig({
             'composer.json',
             'resources/js/components/ui/*',
             'packages/ui-react/src/components/ui/*', // @monorepo-only
+            'packages/ui-vue/src/components/ui/**', // @monorepo-only
             'resources/views/mail/*',
             'kits/*/src/routeTree.gen.ts', // @monorepo-only
         ],

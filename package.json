@@ -11,6 +11,7 @@
         "build:ssr": "vp build && vp build --ssr",
         "dev": "vp dev",
         "dev:tanstack": "node kits/tanstack-start/scripts/dev.mjs",
+        "dev:nuxt": "node kits/nuxt/scripts/dev.mjs",
         "check": "vp check",
         "check:fix": "vp check --fix",
         "types:check": "tsc --noEmit",
@@ -19,6 +20,7 @@
         "emails:dev": "maizzle serve",
         "test:browser": "playwright test",
         "test:browser:tanstack": "E2E_KIT=tanstack-start playwright test",
+        "test:browser:nuxt": "E2E_KIT=nuxt playwright test",
         "test:browser:screenshots": "tests/e2e/container.sh screenshots --update-snapshots=all",
         "test:browser:octane": "E2E_SERVER=octane playwright test",
         "emails:images": "node resources/emails/images.mjs"

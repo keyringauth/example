@@ -1,0 +1,35 @@
+{
+    "name": "@keyringjs/ui-vue",
+    "version": "0.0.0",
+    "private": true,
+    "description": "The shadcn-vue primitives, and the app components built on them, that every Vue starter kit shares. The ones that link or post reach the app's router through ./adapter, which each app provides.",
+    "type": "module",
+    "sideEffects": false,
+    "exports": {
+        "./adapter": "./src/adapter.ts",
+        "./types": "./src/types/index.ts",
+        "./routes": "./src/routes/index.ts",
+        "./routes/*": "./src/routes/*.ts",
+        "./utils": "./src/lib/utils.ts",
+        "./lib/*": "./src/lib/*.ts",
+        "./composables/*": "./src/composables/*.ts",
+        "./components/*": "./src/components/*",
+        "./layouts/*": "./src/layouts/*",
+        "./keyring/factors": "./src/keyring/factors.ts",
+        "./keyring/*": "./src/keyring/*.ts",
+        "./*": "./src/components/ui/*/index.ts"
+    },
+    "dependencies": {
+        "@vueuse/core": "^14.1.0",
+        "class-variance-authority": "^0.7.1",
+        "clsx": "^2.1.1",
+        "lucide-vue-next": "^0.475.0",
+        "reka-ui": "^2.11.0",
+        "tailwind-merge": "^3.0.1",
+        "vue-sonner": "^2.0.9"
+    },
+    "peerDependencies": {
+        "@keyringjs/keyring": "^0.1.1 || ^0.2.0",
+        "vue": "^3.5.0"
+    }
+}

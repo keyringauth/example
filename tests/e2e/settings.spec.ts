@@ -6,7 +6,7 @@ import {
     signInWithTwoFactors,
     type TestUser,
 } from './helpers';
-import { kit } from './env';
+import { headless } from './env';
 
 /**
  * Sign in and reach Settings the way a person does: one full page load (the
@@ -86,12 +86,12 @@ test('starts an email change, and cancels it', async ({ page }) => {
 
 /**
  * Keyring's form routes take six tries a minute. The seventh is Laravel's
- * 429, which is no field's error: the TanStack kit's form shows it in a
+ * 429, which is no field's error: a headless kit's form shows it in a
  * toast. (The Inertia kit gets Laravel's error page for it, as Inertia
  * shows any answer that isn't a page.)
  */
 test('too many tries at the password say so', async ({ page }) => {
-    test.skip(kit !== 'tanstack-start', "the Inertia kit's is Inertia's");
+    test.skip(!headless, "the Inertia kit's is Inertia's");
 
     const user = createUser({ twoFactor: true });
     await signInAndOpenSettings(page, user);

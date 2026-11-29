@@ -84,6 +84,47 @@ describe('reading from Laravel while rendering on the server', () => {
         ]);
     });
 
+    // The page's next read sends what the first was given, as the browser
+    // would: a "remember me" cookie Keyring replaced is never sent again.
+    test('sends the cookies an earlier read for this page was given', async () => {
+        const fetcher = vi.fn(async () => {
+            const headers = new Headers();
+            headers.append('set-cookie', 'session=new; path=/; httponly');
+            headers.append('set-cookie', 'remembered_session=r2; path=/');
+            headers.append(
+                'set-cookie',
+                'XSRF-TOKEN=deleted; Max-Age=0; path=/',
+            );
+
+            return new Response('{}', { headers });
+        });
+        vi.stubGlobal('fetch', fetcher);
+
+        await serverGet('/api/me');
+        await serverGet('/dashboard');
+
+        const cookie = (call: number) =>
+            (
+                (
+                    fetcher.mock.calls[call] as unknown as [string, RequestInit]
+                )[1].headers as Headers
+            ).get('cookie');
+
+        expect(cookie(0)).toBe('session=abc; XSRF-TOKEN=t');
+        expect(cookie(1)).toBe('session=new; remembered_session=r2');
+
+        // Another request, even the same browser's, starts from its own.
+        incoming = Object.assign(
+            new Request('http://localhost:3765/dashboard', {
+                headers: { host: 'localhost:3765', cookie: 'session=abc' },
+            }),
+            { ip: '192.0.2.10' },
+        );
+        await serverGet('/api/me');
+
+        expect(cookie(2)).toBe('session=abc');
+    });
+
     test('an error answer comes back with its status', async () => {
         vi.stubGlobal(
             'fetch',

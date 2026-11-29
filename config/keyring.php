@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Support\DemoLocator;
+use App\Demo\DemoLocator; // @monorepo-only
 use Keyring\Devices\HeaderLocator;
 use Keyring\Devices\NullLocator;
 use Keyring\Features;
@@ -58,13 +58,12 @@ return [
     | Set "reveal_taken" to true to say when an address is taken and sign new
     | users in straight away, which lets anyone check who has an account.
     |
-    | The demo keeps it off. KEYRING_REVEAL_TAKEN is only here so the browser
-    | tests can show the two pages nobody reaches without it: the "check your
-    | inbox" page and the one the emailed link opens for a signed-in user.
+    | This app keeps it off, and KEYRING_REVEAL_TAKEN=true turns it on.
     |
     */
 
     'registration' => [
+        // @monorepo-only (The browser tests turn it on, for the two pages nobody reaches without it: the "check your inbox" page and the one the emailed link opens for a signed-in user.)
         'reveal_taken' => (bool) env('KEYRING_REVEAL_TAKEN', false),
     ],
 
@@ -85,9 +84,8 @@ return [
 
     'enrollment_url' => '/settings/security',
 
-    // The pages anyone can open stay open to them meanwhile, and so do the
-    // local-only links into each state of the app (example:links).
-    'enrollment_except' => ['home', 'well-known.passkeys', 'demo.state'],
+    // The pages anyone can open stay open to them meanwhile.
+    'enrollment_except' => ['home', 'well-known.passkeys'],
 
     /*
     |--------------------------------------------------------------------------
@@ -166,19 +164,21 @@ return [
     | Cloudflare: anyone who can reach the app directly can send those
     | headers themselves and say where they are.
     |
-    | "demo" is for playing with on your own machine, never for a real app.
-    | It puts every request wherever the login page's "Pretend to be in"
-    | picker says (London until you pick), so you can travel from London to
-    | Tokyo in a minute and watch the sign in get refused. Anyone can say
-    | where they are with it, so it's only taken when APP_ENV is local or
-    | testing: anywhere else, KEYRING_LOCATOR=demo means no locator.
-    |
     */
 
     'devices' => [
         'locator' => match (env('KEYRING_LOCATOR')) {
             'cloudflare' => HeaderLocator::class,
+            // @monorepo-only:start
+            // "demo" is for playing with on your own machine, never for a
+            // real app. It puts every request wherever the login page's
+            // "Pretend to be in" picker says (London until you pick), so you
+            // can travel from London to Tokyo in a minute and watch the sign
+            // in get refused. Anyone can say where they are with it, so it's
+            // only taken when APP_ENV is local or testing: anywhere else,
+            // KEYRING_LOCATOR=demo means no locator.
             'demo' => in_array(env('APP_ENV'), DemoLocator::ENVIRONMENTS, true) ? DemoLocator::class : NullLocator::class,
+            // @monorepo-only:end
             default => NullLocator::class,
         },
     ],
@@ -188,7 +188,7 @@ return [
     | Security Key Attestation
     |--------------------------------------------------------------------------
     |
-    | The demo takes any security key. With SECURITY_KEY_ATTESTATION set (see
+    | The app takes any security key. With SECURITY_KEY_ATTESTATION set (see
     | config/security_keys.php) it only takes keys whose maker vouches for
     | them, and these are the makers' root certificates it trusts: full paths
     | to PEM files, separated by commas.

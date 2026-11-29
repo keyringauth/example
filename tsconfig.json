@@ -108,15 +108,26 @@
         // "skipDefaultLibCheck": true,                      /* Skip type checking .d.ts files that are included with TypeScript. */
         "skipLibCheck": true /* Skip type checking all .d.ts files. */,
         "paths": {
+            // @monorepo-only:start
+            // Where shadcn's CLI writes new primitives (components.json).
+            "@keyringjs/ui-react/utils": ["./packages/ui-react/src/lib/utils"],
+            "@keyringjs/ui-react/hooks/*": ["./packages/ui-react/src/hooks/*"],
+            "@keyringjs/ui-react/*": [
+                "./packages/ui-react/src/components/ui/*"
+            ],
+            "@keyringjs/ui-react": ["./packages/ui-react/src/components/ui"],
+            // @monorepo-only:end
             "@/*": ["./resources/js/*"]
         },
         "jsx": "react-jsx"
     },
     "include": [
+        "packages/*/src/**/*.ts", // @monorepo-only
+        "packages/*/src/**/*.tsx", // @monorepo-only
+        "tests/e2e/**/*.ts", // @monorepo-only
+        "playwright.config.ts", // @monorepo-only
         "resources/js/**/*.ts",
         "resources/js/**/*.d.ts",
-        "resources/js/**/*.tsx",
-        "tests/e2e/**/*.ts",
-        "playwright.config.ts"
+        "resources/js/**/*.tsx"
     ]
 }

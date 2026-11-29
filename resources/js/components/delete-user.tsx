@@ -1,13 +1,13 @@
 import { Form } from '@inertiajs/react';
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
-import { Button } from '@/components/ui/button';
+import { Button } from '@keyringjs/ui-react/button';
 import {
     InsetCard,
     InsetCardBody,
     InsetCardDescription,
     InsetCardHeader,
     InsetCardTitle,
-} from '@/components/ui/inset-card';
+} from '@keyringjs/ui-react/inset-card';
 import {
     Dialog,
     DialogClose,
@@ -16,7 +16,7 @@ import {
     DialogFooter,
     DialogTitle,
     DialogTrigger,
-} from '@/components/ui/dialog';
+} from '@keyringjs/ui-react/dialog';
 
 export default function DeleteUser() {
     return (

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { cn } from '@/lib/utils';
+import { cn } from '@keyringjs/ui-react/utils';
 
 /**
  * A numeric one-time code, drawn as one box per digit in two groups with a

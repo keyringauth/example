@@ -1,0 +1,130 @@
+{
+    "name": "inertia-react",
+    "repository": "keyringphp/starter-inertia-react",
+    "readme": "kits/inertia-react/README.md",
+    "exclude": [
+        "tests/e2e/",
+        "playwright.config.ts",
+        "config/octane.php",
+        "app/Demo/",
+        "routes/demo.php",
+        "database/seeders/Demo/",
+        "resources/js/demo/",
+        "resources/views/demo/",
+        "tests/Feature/Demo/",
+        "resources/emails/",
+        "maizzle.config.js"
+    ],
+    "forbid": [
+        "demo",
+        "Demo",
+        "App\\Demo\\",
+        "Database\\Seeders\\Demo\\",
+        "@/demo/",
+        "routes/demo.php",
+        "/demo.php",
+        "resources/js/demo",
+        "resources/views/demo",
+        "demo.state",
+        "demo-location",
+        "demoAccounts",
+        "demoSettings",
+        "demoLocation",
+        "DemoLocator",
+        "example:reset",
+        "example:links",
+        "resources/emails",
+        "maizzle",
+        "Maizzle",
+        "keyring.test",
+        "Keyring Example"
+    ],
+    "copy": [
+        {
+            "from": "kits/inertia-react/components.json",
+            "to": "components.json"
+        }
+    ],
+    "format": ["npx", "--no-install", "vp", "fmt"],
+    "inline": [
+        {
+            "package": "@keyringjs/theme",
+            "from": "packages/theme/theme.css",
+            "to": "resources/css/theme.css",
+            "imports": {
+                "@keyringjs/theme": "./theme.css"
+            }
+        },
+        {
+            "package": "@keyringjs/ui-react",
+            "from": "packages/ui-react/src/",
+            "to": "resources/js/",
+            "imports": {
+                "@keyringjs/ui-react/utils": "@/lib/utils",
+                "@keyringjs/ui-react/hooks/": "@/hooks/",
+                "@keyringjs/ui-react/": "@/components/ui/"
+            }
+        }
+    ],
+    "composer": {
+        "name": "keyringphp/starter-inertia-react",
+        "require": {
+            "bacon/bacon-qr-code": null,
+            "laravel/octane": null
+        },
+        "description": "A Laravel starter kit with Keyring for sign in, passkeys, second factors and sessions, and an Inertia and React frontend.",
+        "keywords": [
+            "laravel",
+            "starter-kit",
+            "keyring",
+            "inertia",
+            "react",
+            "passkeys"
+        ],
+        "support": {
+            "issues": "https://github.com/keyringphp/example/issues",
+            "source": "https://github.com/keyringphp/example"
+        }
+    },
+    "package": {
+        "scripts": {
+            "test:browser": null,
+            "test:browser:octane": null,
+            "emails": null,
+            "emails:dev": null,
+            "emails:images": null
+        },
+        "devDependencies": {
+            "@playwright/test": null,
+            "@maizzle/framework": null,
+            "playwright": null
+        }
+    },
+    "env": {
+        "APP_NAME": "Laravel",
+        "APP_URL": "http://localhost",
+        "DB_CONNECTION": "sqlite",
+        "DB_HOST": {
+            "value": "127.0.0.1",
+            "commented": true
+        },
+        "DB_PORT": {
+            "value": "3306",
+            "commented": true
+        },
+        "DB_DATABASE": {
+            "value": "laravel",
+            "commented": true
+        },
+        "DB_USERNAME": {
+            "value": "root",
+            "commented": true
+        },
+        "DB_PASSWORD": {
+            "value": "",
+            "commented": true
+        },
+        "CACHE_STORE": "database",
+        "MAIL_FROM_ADDRESS": "\"hello@example.com\""
+    }
+}

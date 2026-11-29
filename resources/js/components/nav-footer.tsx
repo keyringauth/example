@@ -5,8 +5,8 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
-} from '@/components/ui/sidebar';
-import { toUrl } from '@/lib/utils';
+} from '@keyringjs/ui-react/sidebar';
+import { toUrl } from '@/lib/url';
 import type { NavItem } from '@/types';
 
 export function NavFooter({

@@ -85,21 +85,6 @@ class ProfileUpdateTest extends TestCase
         Notification::assertSentOnDemand(EmailChangeNotice::class, fn (EmailChangeNotice $notice, $channels, $notifiable) => $notifiable->routes['mail'] === 'test@example.com' && $notice->confirmUrl !== null);
     }
 
-    public function test_the_two_factor_demo_account_is_seeded_with_an_established_second_factor()
-    {
-        Notification::fake();
-        $this->seed();
-
-        $user = User::query()->where('email', '2fa@keyring.test')->sole();
-        $totp = $user->authenticators()->where('factor', 'totp')->sole();
-
-        $this->actingAs($user)->verifiedWith($totp)
-            ->post(route('keyring.email.store'), ['email' => 'new@example.com'])
-            ->assertSessionHas('status', 'email-change-requested');
-
-        Notification::assertSentOnDemand(EmailChangeNotice::class, fn (EmailChangeNotice $notice) => $notice->confirmUrl === null);
-    }
-
     public function test_deleting_the_account_needs_a_recent_verification()
     {
         $user = User::factory()->withSecondFactor()->create();

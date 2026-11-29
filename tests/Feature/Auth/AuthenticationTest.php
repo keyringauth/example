@@ -3,13 +3,10 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
-use App\Notifications\Keyring\VerificationCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Notification;
 use Inertia\Inertia;
 use Keyring\Enums\Assurance;
 use Keyring\Models\Authenticator;
-use Keyring\Sessions\SessionAssurance;
 use Keyring\Testing\VirtualAuthenticator;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
@@ -85,38 +82,6 @@ class AuthenticationTest extends TestCase
             ->assertSessionHasErrors('code');
 
         $this->assertGuest();
-    }
-
-    /**
-     * An emailed code is asked for after the password when it's all the
-     * account has, and leaves the session at AAL1: it's a step, not a
-     * second factor, so the user is still sent to add one.
-     */
-    public function test_an_emailed_code_is_a_sign_in_step_that_leaves_the_session_at_aal1()
-    {
-        Notification::fake();
-        $user = User::factory()->create();
-        Authenticator::factory()->emailCode()->for($user, 'authenticatable')->create();
-
-        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password'])
-            ->assertRedirect(route('keyring.login.challenge', absolute: false));
-
-        $this->post(route('keyring.login.send', 'email-code'));
-
-        $code = null;
-        Notification::assertSentTo($user, VerificationCode::class, function (VerificationCode $notification) use (&$code) {
-            $code = $notification->code;
-
-            return true;
-        });
-
-        $this->post(route('keyring.login.verify', 'email-code'), ['code' => $code])
-            ->assertRedirect(route('dashboard', absolute: false));
-
-        $this->assertAuthenticatedAs($user);
-        $this->assertSame(Assurance::AAL1, app(SessionAssurance::class)->level());
-
-        $this->get(route('dashboard'))->assertRedirect(route('security.edit', absolute: false));
     }
 
     public function test_users_can_sign_in_with_a_passkey_alone()

@@ -18,7 +18,7 @@ class RiskSignalsTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_the_demo_runs_every_signal_that_needs_no_network_call()
+    public function test_the_app_runs_every_signal_that_needs_no_network_call()
     {
         $this->assertSame([
             Signals\NewDevice::class,

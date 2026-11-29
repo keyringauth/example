@@ -3,14 +3,14 @@ import { LogOut } from 'lucide-react';
 import { useState } from 'react';
 import Devices, { type DeviceRow } from '@/components/keyring/devices';
 import Sessions from '@/components/keyring/sessions';
-import { Button } from '@/components/ui/button';
+import { Button } from '@keyringjs/ui-react/button';
 import {
     InsetCard,
     InsetCardDescription,
     InsetCardHeader,
     InsetCardTitle,
-} from '@/components/ui/inset-card';
-import { Spinner } from '@/components/ui/spinner';
+} from '@keyringjs/ui-react/inset-card';
+import { Spinner } from '@keyringjs/ui-react/spinner';
 import { run } from '@/keyring/actions';
 
 /**

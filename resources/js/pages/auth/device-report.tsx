@@ -1,6 +1,6 @@
 import { Form, Head } from '@inertiajs/react';
-import { Button } from '@/components/ui/button';
-import { Spinner } from '@/components/ui/spinner';
+import { Button } from '@keyringjs/ui-react/button';
+import { Spinner } from '@keyringjs/ui-react/spinner';
 
 type Props = {
     device: string;

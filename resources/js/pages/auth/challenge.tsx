@@ -16,10 +16,10 @@ import {
     type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
+import { Checkbox } from '@keyringjs/ui-react/checkbox';
+import { Label } from '@keyringjs/ui-react/label';
 import { codeLength, factors } from '@/keyring/factors';
-import { cn } from '@/lib/utils';
+import { cn } from '@keyringjs/ui-react/utils';
 
 const factorLabels: Record<string, string> = {
     password: 'Password',

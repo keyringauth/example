@@ -23,9 +23,9 @@ import ChangePassword from '@/components/keyring/change-password';
 import RecoveryCodesDialog from '@/components/keyring/recovery-codes-dialog';
 import RowIcon from '@/components/keyring/row-icon';
 import CodeInput from '@/components/code-input';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Badge } from '@keyringjs/ui-react/badge';
+import { Button } from '@keyringjs/ui-react/button';
+import { Checkbox } from '@keyringjs/ui-react/checkbox';
 import {
     Dialog,
     DialogContent,
@@ -33,24 +33,24 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
-} from '@/components/ui/dialog';
+} from '@keyringjs/ui-react/dialog';
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@keyringjs/ui-react/dropdown-menu';
 import {
     InsetCard,
     InsetCardDescription,
     InsetCardHeader,
     InsetCardList,
     InsetCardTitle,
-} from '@/components/ui/inset-card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Spinner } from '@/components/ui/spinner';
+} from '@keyringjs/ui-react/inset-card';
+import { Input } from '@keyringjs/ui-react/input';
+import { Label } from '@keyringjs/ui-react/label';
+import { Spinner } from '@keyringjs/ui-react/spinner';
 import { run } from '@/keyring/actions';
 
 /**

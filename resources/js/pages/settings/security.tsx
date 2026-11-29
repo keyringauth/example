@@ -9,9 +9,9 @@ import SignInMethods, {
     type AuthenticatorRow,
 } from '@/components/keyring/sign-in-methods';
 import SignedIn from '@/components/keyring/signed-in';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
-import { InsetCard, InsetCardBody } from '@/components/ui/inset-card';
+import { Alert, AlertDescription, AlertTitle } from '@keyringjs/ui-react/alert';
+import { Badge } from '@keyringjs/ui-react/badge';
+import { InsetCard, InsetCardBody } from '@keyringjs/ui-react/inset-card';
 import { edit } from '@/routes/security';
 
 type Props = {

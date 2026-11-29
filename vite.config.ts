@@ -7,7 +7,14 @@ import laravel from 'laravel-vite-plugin';
 import { bunny } from 'laravel-vite-plugin/fonts';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
+// Vitest runs Vite as a dev server, which laravel-vite-plugin refuses to start
+// when CI is set, so let it through for the tests only.
+if (process.env.VITEST) {
+    process.env.LARAVEL_BYPASS_ENV_CHECK = '1';
+}
+
 export default defineConfig({
+    defaultPackage: '.', // @monorepo-only (dev and build act on the root app)
     plugins: lazyPlugins(() => [
         laravel({
             input: ['resources/css/app.css', 'resources/js/app.tsx'],
@@ -42,6 +49,10 @@ export default defineConfig({
             ],
         },
     },
+    // `npm test` runs the tests next to the pages, in resources/js.
+    test: {
+        include: ['resources/js/**/*.test.{ts,tsx}'],
+    },
     lint: {
         ignorePatterns: [
             'vendor/**',
@@ -51,6 +62,7 @@ export default defineConfig({
             'tailwind.config.js',
             'resources/js/actions/**',
             'resources/js/components/ui/*',
+            'packages/ui-react/src/components/ui/*', // @monorepo-only
             'resources/js/routes/**',
             'resources/js/wayfinder/**',
         ],
@@ -70,6 +82,7 @@ export default defineConfig({
             '.github/**',
             'composer.json',
             'resources/js/components/ui/*',
+            'packages/ui-react/src/components/ui/*', // @monorepo-only
             'resources/views/mail/*',
         ],
         sortTailwindcss: {

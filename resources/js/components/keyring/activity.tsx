@@ -7,14 +7,14 @@ import {
     type LucideIcon,
 } from 'lucide-react';
 import { ago } from '@/components/keyring/sign-in-methods';
-import { Badge } from '@/components/ui/badge';
+import { Badge } from '@keyringjs/ui-react/badge';
 import {
     InsetCard,
     InsetCardDescription,
     InsetCardHeader,
     InsetCardList,
     InsetCardTitle,
-} from '@/components/ui/inset-card';
+} from '@keyringjs/ui-react/inset-card';
 import { factorList, factorName, fullDate } from '@/keyring/format';
 
 export type ActivityRow = {

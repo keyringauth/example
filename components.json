@@ -5,17 +5,17 @@
     "tsx": true,
     "tailwind": {
         "config": "",
-        "css": "resources/css/app.css",
+        "css": "packages/theme/theme.css",
         "baseColor": "neutral",
         "cssVariables": true,
         "prefix": ""
     },
     "aliases": {
         "components": "@/components",
-        "utils": "@/lib/utils",
-        "ui": "@/components/ui",
+        "utils": "@keyringjs/ui-react/utils",
+        "ui": "@keyringjs/ui-react",
         "lib": "@/lib",
-        "hooks": "@/hooks"
+        "hooks": "@keyringjs/ui-react/hooks"
     },
     "iconLibrary": "lucide"
 }

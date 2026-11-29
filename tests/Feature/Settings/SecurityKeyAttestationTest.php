@@ -29,7 +29,7 @@ class SecurityKeyAttestationTest extends TestCase
         $this->user = User::factory()->create();
     }
 
-    public function test_the_demo_takes_any_security_key()
+    public function test_the_app_takes_any_security_key()
     {
         $this->assertSame('none', $this->creationOptions('security-key')['attestation']);
 

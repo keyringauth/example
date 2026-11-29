@@ -8,14 +8,14 @@ import { MonitorSmartphone } from 'lucide-react';
 import { useState } from 'react';
 import { ago } from '@/components/keyring/sign-in-methods';
 import RowIcon from '@/components/keyring/row-icon';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@keyringjs/ui-react/badge';
+import { Button } from '@keyringjs/ui-react/button';
 import {
     InsetCardDescription,
     InsetCardList,
     InsetCardTitle,
-} from '@/components/ui/inset-card';
-import { Spinner } from '@/components/ui/spinner';
+} from '@keyringjs/ui-react/inset-card';
+import { Spinner } from '@keyringjs/ui-react/spinner';
 import { run } from '@/keyring/actions';
 import { type Place, place } from '@/keyring/format';
 import { login } from '@/routes';

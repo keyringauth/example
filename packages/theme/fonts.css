@@ -1,0 +1,8 @@
+/*
+ * Inter from Bunny Fonts, for kits that don't load it themselves. Import it
+ * before the theme, since a CSS @import has to come first:
+ *
+ *     @import '@keyringjs/theme/fonts.css';
+ *     @import '@keyringjs/theme';
+ */
+@import url('https://fonts.bunny.net/css?family=inter:400,500,600,700&display=swap');

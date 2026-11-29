@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "8226ef2e6a3d68030dba460ad272174b",
+    "content-hash": "1a608af2794bfb94f7504ac5c3535586",
     "packages": [
         {
             "name": "bacon/bacon-qr-code",
@@ -1289,12 +1289,12 @@
             "version": "v0.3.0",
             "source": {
                 "type": "git",
-                "url": "https://github.com/entity/keyring.git",
+                "url": "https://github.com/keyringphp/keyring.git",
                 "reference": "eafb9ace34d7c27dd1fc2cc1be2c1b9313e3e8d9"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/entity/keyring/zipball/eafb9ace34d7c27dd1fc2cc1be2c1b9313e3e8d9",
+                "url": "https://api.github.com/repos/keyringphp/keyring/zipball/eafb9ace34d7c27dd1fc2cc1be2c1b9313e3e8d9",
                 "reference": "eafb9ace34d7c27dd1fc2cc1be2c1b9313e3e8d9",
                 "shasum": ""
             },

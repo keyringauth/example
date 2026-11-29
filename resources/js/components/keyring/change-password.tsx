@@ -1,8 +1,8 @@
 import { Form } from '@inertiajs/react';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
+import { Button } from '@keyringjs/ui-react/button';
+import { Label } from '@keyringjs/ui-react/label';
 
 /**
  * PUT /user/password, which Keyring answers with a flashed status and a

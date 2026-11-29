@@ -15,7 +15,7 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Support\ServiceProvider;
 use Keyring\Facades\Keyring;
-use Keyring\Factors\EmailCode;
+use Keyring\Factors\EmailCode; // @monorepo-only
 use Keyring\Factors\Password;
 use Keyring\Factors\RecoveryCodes;
 use Keyring\Factors\Totp;
@@ -37,7 +37,7 @@ class KeyringServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
-        // Every way people can sign in to the demo.
+        // Every way people can sign in.
         Keyring::factors([
             Password::class,
             WebAuthn::passkeys(),
@@ -46,11 +46,12 @@ class KeyringServiceProvider extends ServiceProvider
             // OWASP ASVS 6.5.5 asks. Keyring's default also takes the code
             // before and the one after, for a phone whose clock is off.
             fn (Application $app) => $app->make(Totp::class, ['window' => 0]),
-            // An emailed code is a step at sign in, not a second factor:
-            // whoever reads the inbox can reset the password too. A password
-            // and a code is still AAL1, and doesn't count as having a second
-            // factor. Keyring makes apps opt in, and the demo shows it.
-            EmailCode::asExtraStep(),
+            // Off: an emailed code is a step at sign in, not a second factor,
+            // since whoever reads the inbox can reset the password too. A
+            // password and a code is still AAL1, and doesn't count as having
+            // a second factor. Uncomment it to offer one anyway.
+            // \Keyring\Factors\EmailCode::asExtraStep(),
+            EmailCode::asExtraStep(), // @monorepo-only (The demo turns it on, to show what it is.)
             RecoveryCodes::class,
         ]);
 
@@ -69,9 +70,9 @@ class KeyringServiceProvider extends ServiceProvider
         Keyring::validateEmailChangesUsing(ValidateEmailChange::class);
 
         // Keyring sends its own security notices. This app only gives them
-        // its look: every one is built from one Maizzle template,
-        // resources/emails/keyring/notice.vue, with a tone, icon and
-        // details per notice from NoticeMail.
+        // its look: every one is the one view, emails.keyring.notice, with a
+        // tone, icon and details per notice from NoticeMail.
+        // @monorepo-only (The view is built with Maizzle from resources/emails/keyring/notice.vue.)
         SecurityNotice::toMailUsing(Notifications\NoticeMail::build(...));
 
         // Laravel's own verification and password reset emails, which
@@ -82,7 +83,7 @@ class KeyringServiceProvider extends ServiceProvider
         // The five emails a flow needs each have a shape of their own, so
         // they're this app's classes, in app/Notifications/Keyring, with a
         // template each. The suspected clone is the one notice Keyring
-        // leaves off until it's asked for. The demo sends it.
+        // leaves off until it's asked for. This app sends it.
         Keyring::notifications([
             'verification_code' => Notifications\VerificationCode::class,
             'confirm_email_change' => Notifications\ConfirmEmailChange::class,
@@ -125,8 +126,8 @@ class KeyringServiceProvider extends ServiceProvider
             // These two stay quiet until there's a locator (KEYRING_LOCATOR,
             // see config/keyring.php), so they're always on. A new country
             // and impossible travel together add up to 90, which refuses
-            // the sign in: on the demo locator, sign in from London and then
-            // from Tokyo to see it.
+            // the sign in.
+            // @monorepo-only (On the demo locator, sign in from London and then from Tokyo to see it.)
             NewCountry::class,
             ImpossibleTravel::class,
             // CredentialStuffing stays off: it scores failures on other
@@ -153,7 +154,7 @@ class KeyringServiceProvider extends ServiceProvider
     }
 
     /**
-     * Any security key, as the demo ships. With SECURITY_KEY_ATTESTATION set,
+     * Any security key, as the app ships. With SECURITY_KEY_ATTESTATION set,
      * only keys whose maker vouches for them, and with SECURITY_KEY_MODELS
      * only those models (see config/security_keys.php). Passkeys are left
      * alone: the ones that sync have no attestation worth checking.

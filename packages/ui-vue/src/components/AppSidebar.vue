@@ -28,7 +28,7 @@ const mainNavItems: NavItem[] = [
 const footerNavItems: NavItem[] = [
     {
         title: 'Keyring docs',
-        href: 'https://github.com/keyringphp/keyring/tree/main/docs',
+        href: 'https://keyringphp.com/docs',
         icon: BookOpen,
     },
 ];

@@ -27,12 +27,12 @@ const mainNavItems: NavItem[] = [
 const footerNavItems: NavItem[] = [
     {
         title: 'Repository',
-        href: 'https://github.com/keyringphp/example',
+        href: 'https://github.com/keyringauth/example',
         icon: FolderGit2,
     },
     {
         title: 'Keyring docs',
-        href: 'https://keyringphp.com/docs',
+        href: 'https://keyringauth.com/docs',
         icon: BookOpen,
     },
 ];

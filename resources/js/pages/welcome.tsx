@@ -28,8 +28,8 @@ type Props = {
     };
 };
 
-const docs = 'https://keyringphp.com/docs';
-const repository = 'https://github.com/keyringphp/example';
+const docs = 'https://keyringauth.com/docs';
+const repository = 'https://github.com/keyringauth/example';
 
 const tryThis = [
     {
